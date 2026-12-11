@@ -1,0 +1,323 @@
+export type OrderStatus =
+  | 'new'
+  | 'awaiting_confirm'
+  | 'confirmed'
+  | 'preparing'
+  | 'shipped'
+  | 'delivered'
+  | 'cancelled'
+  | 'returned';
+
+export type SourceType =
+  | 'partner_link'
+  | 'instagram'
+  | 'tiktok'
+  | 'whatsapp'
+  | 'website'
+  | 'ads'
+  | 'referral';
+
+export type PartnerStatus = 'active' | 'paused';
+export type PayoutStatus =
+  | 'قيد المراجعة'
+  | 'مقبول'
+  | 'قيد التحويل'
+  | 'تم التحويل'
+  | 'مرفوض'
+  | 'طلب جديد';
+export type RewardRequestStatus = 'pending' | 'approved' | 'rejected';
+export type LedgerKind = 'personal_commission' | 'team_commission' | 'reward_payout' | 'reversal';
+export type LedgerStatus = 'credited' | 'reversed' | 'paid';
+export type MarketingCategory =
+  | 'product'
+  | 'lifestyle'
+  | 'stories'
+  | 'posts'
+  | 'copy'
+  | 'howto'
+  | 'reply'
+  | 'video';
+export type ToastKind = 'ok' | 'warn' | 'info';
+
+export interface ProductSpecs {
+  flashCount: string;
+  energyLevels: string;
+  skinSensor: string;
+  flashWindowArea: string;
+  accessories: string;
+  powerMethod: string;
+  extraSpecs: string;
+}
+
+export interface FaqItem {
+  q: string;
+  a: string;
+}
+
+export interface PublicSettings {
+  productName: string;
+  brandName: string;
+  price: number;
+  currency: string;
+  shippingBaghdad: number;
+  shippingProvinces: number;
+  deliveryDays: string;
+  attributionDays: number;
+  supportPhone?: string;
+  privacyNotice?: string;
+  productAvailable: boolean;
+  scheduleEnabled: boolean;
+  schedulePauseMessage: string;
+  specs: ProductSpecs;
+  faqs: FaqItem[];
+}
+
+export interface RewardTier {
+  id: string;
+  points: number;
+  rewardAmount: number;
+  title: string;
+  desc: string;
+}
+
+export interface PartnerProgramSettings {
+  commissionPersonal: number;
+  commissionTeam: number;
+  pointsPerOrder: number;
+  minWithdrawal: number;
+  rewardCap: number;
+  rewardTiers: RewardTier[];
+  futureExtensionsEnabled?: boolean;
+  seasonalBonusEnabled?: boolean;
+  leaderIncentiveEnabled?: boolean;
+}
+
+export interface PrivateSettings {
+  internalCost: number;
+}
+
+export interface PartnerPublic {
+  uid: string;
+  displayName: string;
+  slug: string;
+  code: string;
+  gov?: string;
+  avatar?: string;
+  status: PartnerStatus;
+  referredByUid?: string | null;
+  visits: number;
+  inviteVisits: number;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface SalesPartner {
+  uid: string;
+  displayName: string;
+  email: string;
+  phone: string;
+  gov: string;
+  avatar?: string;
+  slug: string;
+  code: string;
+  referredByUid?: string | null;
+  status: PartnerStatus;
+  role: 'partner';
+  visits: number;
+  inviteVisits: number;
+  onboardingCompleted?: boolean;
+  balanceDue: number;
+  balancePending: number;
+  balancePaid: number;
+  pointsBalance: number;
+  rewardClaimedTotal: number;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface Order {
+  id: string;
+  orderCode: string;
+  customerName: string;
+  customerPhone: string;
+  altPhone?: string | null;
+  gov: string;
+  area: string;
+  landmark: string;
+  note?: string | null;
+  qty: number;
+  unitPrice: number;
+  shippingFee: number;
+  totalAmount: number;
+  status: OrderStatus;
+  sourceType: SourceType;
+  sourceLabel: string;
+  sourceCode: string;
+  partnerId?: string | null;
+  inviterUid?: string | null;
+  duplicatePhoneFlag?: boolean;
+  duplicateCount?: number;
+  adminNote?: string | null;
+  sourceCorrectedAt?: unknown;
+  sourceCorrectedBy?: string | null;
+  sourceCorrectionReason?: string | null;
+  lastStatusBy?: string | null;
+  commissionSettled: boolean;
+  settledPersonalAmount: number;
+  settledTeamAmount: number;
+  pointsAwarded: number;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface NewOrderInput {
+  customerName: string;
+  customerPhone: string;
+  altPhone?: string;
+  gov: string;
+  area: string;
+  landmark: string;
+  qty: number;
+  note?: string;
+  sourceType: SourceType;
+  sourceLabel: string;
+  sourceCode: string;
+  partnerId: string | null;
+  inviterUid: string | null;
+}
+
+export interface LedgerEntry {
+  id: string;
+  orderId?: string | null;
+  orderCode?: string | null;
+  partnerId: string;
+  sourcePartnerId?: string | null;
+  sourcePartnerName?: string | null;
+  kind: LedgerKind;
+  amount: number;
+  pointsDelta: number;
+  reason: string;
+  status: LedgerStatus;
+  createdAt?: unknown;
+}
+
+export interface PayoutRequest {
+  id: string;
+  partnerId: string;
+  partnerName: string;
+  amount: number;
+  method: 'mastercard';
+  cardHolder: string;
+  cardLast4: string;
+  maskedCard: string;
+  status: PayoutStatus;
+  transferRef?: string | null;
+  adminNote?: string | null;
+  executedAt?: unknown;
+  cardIssueFlag?: boolean;
+  cardCorrectionNote?: string | null;
+  cardUpdatedAt?: unknown;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface RewardRequest {
+  id: string;
+  partnerId: string;
+  partnerName: string;
+  tierPoints: number;
+  rewardAmount: number;
+  status: RewardRequestStatus;
+  adminNote?: string | null;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface MarketingAsset {
+  id: string;
+  title: string;
+  category: MarketingCategory;
+  subTag?: string | null;
+  body?: string | null;
+  mediaUrl?: string | null;
+  videoUrl?: string | null;
+  fileName?: string | null;
+  fileFormat?: string | null;
+  fileSizeLabel?: string | null;
+  dimensions?: string | null;
+  ratio?: string | null;
+  bgFrom?: string | null;
+  bgTo?: string | null;
+  active: boolean;
+  featured?: boolean;
+  sortOrder: number;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface RecruitmentStats {
+  adminInviteVisits: number;
+  updatedAt?: unknown;
+}
+
+export interface AuditLog {
+  id: string;
+  actorUid: string;
+  actorEmail?: string | null;
+  action: string;
+  targetType: string;
+  targetId: string;
+  summary: string;
+  createdAt?: unknown;
+}
+
+export type NotificationType =
+  | 'team_join'
+  | 'new_order'
+  | 'order_status'
+  | 'order_delivered'
+  | 'commission_credited'
+  | 'payout_updated'
+  | 'reward_reviewed'
+  | 'marketing_published';
+
+export interface AppNotification {
+  id: string;
+  partnerId: string;
+  type: NotificationType;
+  title: string;
+  body: string;
+  linkTo: string;
+  eventKey: string;
+  read: boolean;
+  createdAt?: unknown;
+}
+
+export interface ToastMessage {
+  id: number;
+  text: string;
+  kind: ToastKind;
+}
+
+export interface PartnerComputedStats {
+  personalOrdersCount: number;
+  deliveredCount: number;
+  activeOrdersCount: number;
+  cancelledOrReturnedCount: number;
+  newOrdersCount: number;
+  inDeliveryCount: number;
+  personalSalesGross: number;
+  expectedPersonalCommission: number;
+  earnedPersonalCommission: number;
+  teamOrdersCount: number;
+  teamDeliveredCount: number;
+  earnedTeamCommission: number;
+  teamMembers: PartnerPublic[];
+  availableBalance: number;
+  pendingPayouts: number;
+  paidPayouts: number;
+  pointsBalance: number;
+  rewardClaimedTotal: number;
+  statusCounts: Record<OrderStatus, number>;
+}
+

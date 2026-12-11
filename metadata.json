@@ -1,0 +1,8 @@
+{
+  "name": "LASER BEAUTY 3.0",
+  "description": "متجر LASER BEAUTY 3.0 لجهاز إزالة الشعر المنزلي بتقنية IPL ويا الدفع عند الاستلام، وبوابة شريكات المبيعات.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

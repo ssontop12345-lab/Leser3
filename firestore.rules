@@ -1,0 +1,590 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser()
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'u8t5u7i9@gmail.com';
+    }
+
+    function isValidAdminDoc(data) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'role', 'createdAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.email.lower() == 'u8t5u7i9@gmail.com'
+        && data.role == 'admin'
+        && data.createdAt is timestamp;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidPartnerStatus(status) {
+      return status == 'active' || status == 'paused';
+    }
+
+    function isValidOrderStatus(status) {
+      return status in ['new', 'awaiting_confirm', 'confirmed', 'preparing', 'shipped', 'delivered', 'cancelled', 'returned'];
+    }
+
+    function isValidPartnerPublic(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'slug', 'code', 'status', 'visits', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'slug', 'code', 'gov', 'avatar', 'status', 'referredByUid', 'visits', 'inviteVisits', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.slug is string && data.slug.size() >= 2 && data.slug.size() <= 80 && data.slug.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.code is string && data.code.size() >= 3 && data.code.size() <= 40 && data.code.matches('^[a-zA-Z0-9_\\-]+$')
+        && isValidPartnerStatus(data.status)
+        && data.visits is number && data.visits >= 0
+        && (!data.keys().hasAny(['inviteVisits']) || (data.inviteVisits is number && data.inviteVisits >= 0))
+        && (!data.keys().hasAny(['gov']) || (data.gov is string && data.gov.size() <= 60))
+        && (!data.keys().hasAny(['avatar']) || (data.avatar is string && data.avatar.size() <= 600))
+        && (!data.keys().hasAny(['referredByUid']) || data.referredByUid == null || isValidId(data.referredByUid))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSalesPartner(data) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'email', 'phone', 'gov', 'slug', 'code',
+          'status', 'role', 'visits', 'balanceDue', 'balancePending',
+          'balancePaid', 'pointsBalance', 'rewardClaimedTotal', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'phone', 'gov', 'avatar', 'slug', 'code',
+          'referredByUid', 'status', 'role', 'visits', 'inviteVisits', 'onboardingCompleted',
+          'balanceDue', 'balancePending', 'balancePaid', 'pointsBalance',
+          'rewardClaimedTotal', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.email is string && data.email.size() <= 160
+        && data.phone is string && data.phone.size() >= 10 && data.phone.size() <= 24
+        && data.gov is string && data.gov.size() <= 60
+        && (!data.keys().hasAny(['avatar']) || (data.avatar is string && data.avatar.size() <= 600))
+        && data.slug is string && data.slug.size() >= 2 && data.slug.size() <= 80 && data.slug.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.code is string && data.code.size() >= 3 && data.code.size() <= 40 && data.code.matches('^[a-zA-Z0-9_\\-]+$')
+        && (!data.keys().hasAny(['referredByUid']) || data.referredByUid == null || isValidId(data.referredByUid))
+        && isValidPartnerStatus(data.status)
+        && data.role == 'partner'
+        && data.visits is number && data.visits >= 0
+        && (!data.keys().hasAny(['inviteVisits']) || (data.inviteVisits is number && data.inviteVisits >= 0))
+        && (!data.keys().hasAny(['onboardingCompleted']) || data.onboardingCompleted is bool)
+        && data.balanceDue is number && data.balanceDue >= 0
+        && data.balancePending is number && data.balancePending >= 0
+        && data.balancePaid is number && data.balancePaid >= 0
+        && data.pointsBalance is number && data.pointsBalance >= 0
+        && data.rewardClaimedTotal is number && data.rewardClaimedTotal >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+          'orderCode', 'customerName', 'customerPhone', 'gov', 'area', 'landmark',
+          'qty', 'unitPrice', 'shippingFee', 'totalAmount', 'status',
+          'sourceType', 'sourceLabel', 'sourceCode', 'commissionSettled',
+          'settledPersonalAmount', 'settledTeamAmount', 'pointsAwarded',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'orderCode', 'customerName', 'customerPhone', 'altPhone', 'gov', 'area', 'landmark',
+          'note', 'qty', 'unitPrice', 'shippingFee', 'totalAmount', 'status',
+          'sourceType', 'sourceLabel', 'sourceCode', 'partnerId', 'inviterUid',
+          'duplicatePhoneFlag', 'duplicateCount', 'adminNote',
+          'sourceCorrectedAt', 'sourceCorrectedBy', 'sourceCorrectionReason', 'lastStatusBy',
+          'commissionSettled', 'settledPersonalAmount', 'settledTeamAmount', 'pointsAwarded',
+          'createdAt', 'updatedAt'
+        ])
+        && data.orderCode is string && data.orderCode.size() >= 4 && data.orderCode.size() <= 40
+        && data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 120
+        && data.customerPhone is string && data.customerPhone.size() >= 10 && data.customerPhone.size() <= 24
+        && (!data.keys().hasAny(['altPhone']) || data.altPhone == null || (data.altPhone is string && data.altPhone.size() <= 24))
+        && data.gov is string && data.gov.size() >= 2 && data.gov.size() <= 60
+        && data.area is string && data.area.size() >= 1 && data.area.size() <= 100
+        && data.landmark is string && data.landmark.size() >= 3 && data.landmark.size() <= 240
+        && (!data.keys().hasAny(['note']) || data.note == null || (data.note is string && data.note.size() <= 400))
+        && data.qty is number && data.qty >= 1 && data.qty <= 5
+        && data.unitPrice is number && data.unitPrice > 0 && data.unitPrice <= 10000000
+        && data.shippingFee is number && data.shippingFee >= 0 && data.shippingFee <= 1000000
+        && data.totalAmount is number && data.totalAmount > 0
+        && isValidOrderStatus(data.status)
+        && data.sourceType is string && data.sourceType.size() >= 2 && data.sourceType.size() <= 40
+        && data.sourceLabel is string && data.sourceLabel.size() >= 1 && data.sourceLabel.size() <= 160
+        && data.sourceCode is string && data.sourceCode.size() >= 1 && data.sourceCode.size() <= 60
+        && (!data.keys().hasAny(['partnerId']) || data.partnerId == null || isValidId(data.partnerId))
+        && (!data.keys().hasAny(['inviterUid']) || data.inviterUid == null || isValidId(data.inviterUid))
+        && (!data.keys().hasAny(['duplicatePhoneFlag']) || data.duplicatePhoneFlag is bool)
+        && (!data.keys().hasAny(['duplicateCount']) || (data.duplicateCount is number && data.duplicateCount >= 0))
+        && (!data.keys().hasAny(['adminNote']) || data.adminNote == null || (data.adminNote is string && data.adminNote.size() <= 500))
+        && (!data.keys().hasAny(['sourceCorrectedAt']) || data.sourceCorrectedAt == null || data.sourceCorrectedAt is timestamp)
+        && (!data.keys().hasAny(['sourceCorrectedBy']) || data.sourceCorrectedBy == null || (data.sourceCorrectedBy is string && data.sourceCorrectedBy.size() <= 160))
+        && (!data.keys().hasAny(['sourceCorrectionReason']) || data.sourceCorrectionReason == null || (data.sourceCorrectionReason is string && data.sourceCorrectionReason.size() <= 300))
+        && (!data.keys().hasAny(['lastStatusBy']) || data.lastStatusBy == null || (data.lastStatusBy is string && data.lastStatusBy.size() <= 160))
+        && data.commissionSettled is bool
+        && data.settledPersonalAmount is number && data.settledPersonalAmount >= 0
+        && data.settledTeamAmount is number && data.settledTeamAmount >= 0
+        && data.pointsAwarded is number && data.pointsAwarded >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLedgerEntry(data) {
+      return data.keys().hasAll(['partnerId', 'kind', 'amount', 'pointsDelta', 'reason', 'status', 'createdAt'])
+        && data.keys().hasOnly([
+          'orderId', 'orderCode', 'partnerId', 'sourcePartnerId', 'sourcePartnerName',
+          'kind', 'amount', 'pointsDelta', 'reason', 'status', 'createdAt'
+        ])
+        && isValidId(data.partnerId)
+        && (!data.keys().hasAny(['orderId']) || data.orderId == null || isValidId(data.orderId))
+        && (!data.keys().hasAny(['orderCode']) || data.orderCode == null || (data.orderCode is string && data.orderCode.size() <= 40))
+        && (!data.keys().hasAny(['sourcePartnerId']) || data.sourcePartnerId == null || isValidId(data.sourcePartnerId))
+        && (!data.keys().hasAny(['sourcePartnerName']) || data.sourcePartnerName == null || (data.sourcePartnerName is string && data.sourcePartnerName.size() <= 120))
+        && data.kind in ['personal_commission', 'team_commission', 'reward_payout', 'reversal']
+        && data.amount is number
+        && data.pointsDelta is number
+        && data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 240
+        && data.status in ['credited', 'reversed', 'paid']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPayoutRequest(data) {
+      return data.keys().hasAll([
+          'partnerId', 'partnerName', 'amount', 'method',
+          'cardHolder', 'cardLast4', 'maskedCard', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'partnerId', 'partnerName', 'amount', 'method',
+          'cardHolder', 'cardLast4', 'maskedCard', 'status',
+          'transferRef', 'adminNote', 'executedAt',
+          'cardIssueFlag', 'cardCorrectionNote', 'cardUpdatedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.partnerId)
+        && data.partnerName is string && data.partnerName.size() >= 1 && data.partnerName.size() <= 120
+        && data.amount is number && data.amount > 0 && data.amount <= 50000000
+        && data.method == 'mastercard'
+        && data.cardHolder is string && data.cardHolder.size() >= 2 && data.cardHolder.size() <= 120
+        && data.cardLast4 is string && data.cardLast4.matches('^[0-9]{4}$')
+        && data.maskedCard is string && data.maskedCard.size() >= 4 && data.maskedCard.size() <= 32
+        && data.status in ['قيد المراجعة', 'مقبول', 'قيد التحويل', 'تم التحويل', 'مرفوض', 'طلب جديد']
+        && (!data.keys().hasAny(['transferRef']) || data.transferRef == null || (data.transferRef is string && data.transferRef.size() <= 100))
+        && (!data.keys().hasAny(['adminNote']) || data.adminNote == null || (data.adminNote is string && data.adminNote.size() <= 400))
+        && (!data.keys().hasAny(['executedAt']) || data.executedAt == null || data.executedAt is timestamp)
+        && (!data.keys().hasAny(['cardIssueFlag']) || data.cardIssueFlag is bool)
+        && (!data.keys().hasAny(['cardCorrectionNote']) || data.cardCorrectionNote == null || (data.cardCorrectionNote is string && data.cardCorrectionNote.size() <= 300))
+        && (!data.keys().hasAny(['cardUpdatedAt']) || data.cardUpdatedAt == null || data.cardUpdatedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRewardRequest(data) {
+      return data.keys().hasAll([
+          'partnerId', 'partnerName', 'tierPoints', 'rewardAmount', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'partnerId', 'partnerName', 'tierPoints', 'rewardAmount', 'status',
+          'adminNote', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.partnerId)
+        && data.partnerName is string && data.partnerName.size() >= 1 && data.partnerName.size() <= 120
+        && data.tierPoints is number && data.tierPoints > 0 && data.tierPoints <= 10000
+        && data.rewardAmount is number && data.rewardAmount >= 0 && data.rewardAmount <= 10000000
+        && data.status in ['pending', 'approved', 'rejected']
+        && (!data.keys().hasAny(['adminNote']) || data.adminNote == null || (data.adminNote is string && data.adminNote.size() <= 400))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMarketingAsset(data) {
+      return data.keys().hasAll(['title', 'category', 'active', 'sortOrder', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'title', 'category', 'subTag', 'body', 'mediaUrl', 'videoUrl',
+          'fileName', 'fileFormat', 'fileSizeLabel', 'dimensions',
+          'ratio', 'bgFrom', 'bgTo', 'active', 'featured', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.category in ['product', 'lifestyle', 'stories', 'posts', 'copy', 'howto', 'reply', 'video']
+        && (!data.keys().hasAny(['subTag']) || data.subTag == null || (data.subTag is string && data.subTag.size() <= 60))
+        && (!data.keys().hasAny(['body']) || data.body == null || (data.body is string && data.body.size() <= 2000))
+        && (!data.keys().hasAny(['mediaUrl']) || data.mediaUrl == null || (data.mediaUrl is string && data.mediaUrl.size() <= 300000))
+        && (!data.keys().hasAny(['videoUrl']) || data.videoUrl == null || (data.videoUrl is string && data.videoUrl.size() <= 1000))
+        && (!data.keys().hasAny(['fileName']) || data.fileName == null || (data.fileName is string && data.fileName.size() <= 160))
+        && (!data.keys().hasAny(['fileFormat']) || data.fileFormat == null || (data.fileFormat is string && data.fileFormat.size() <= 24))
+        && (!data.keys().hasAny(['fileSizeLabel']) || data.fileSizeLabel == null || (data.fileSizeLabel is string && data.fileSizeLabel.size() <= 40))
+        && (!data.keys().hasAny(['dimensions']) || data.dimensions == null || (data.dimensions is string && data.dimensions.size() <= 40))
+        && (!data.keys().hasAny(['ratio']) || data.ratio == null || (data.ratio is string && data.ratio.size() <= 20))
+        && (!data.keys().hasAny(['bgFrom']) || data.bgFrom == null || (data.bgFrom is string && data.bgFrom.size() <= 24))
+        && (!data.keys().hasAny(['bgTo']) || data.bgTo == null || (data.bgTo is string && data.bgTo.size() <= 24))
+        && data.active is bool
+        && (!data.keys().hasAny(['featured']) || data.featured is bool)
+        && data.sortOrder is number
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['partnerId', 'type', 'title', 'body', 'linkTo', 'eventKey', 'read', 'createdAt'])
+        && data.keys().hasOnly(['partnerId', 'type', 'title', 'body', 'linkTo', 'eventKey', 'read', 'createdAt'])
+        && isValidId(data.partnerId)
+        && data.type in ['team_join', 'new_order', 'order_status', 'order_delivered', 'commission_credited', 'payout_updated', 'reward_reviewed', 'marketing_published']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 400
+        && data.linkTo is string && data.linkTo.size() >= 1 && data.linkTo.size() <= 120
+        && data.eventKey is string && data.eventKey.size() >= 1 && data.eventKey.size() <= 140
+        && data.read is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['actorUid', 'action', 'targetType', 'targetId', 'summary', 'createdAt'])
+        && data.keys().hasOnly(['actorUid', 'actorEmail', 'action', 'targetType', 'targetId', 'summary', 'createdAt'])
+        && isValidId(data.actorUid)
+        && (!data.keys().hasAny(['actorEmail']) || data.actorEmail == null || (data.actorEmail is string && data.actorEmail.size() <= 160))
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 80
+        && data.targetType is string && data.targetType.size() >= 1 && data.targetType.size() <= 60
+        && data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 400
+        && data.createdAt is timestamp;
+    }
+
+    match /test/connection {
+      allow get: if true;
+      allow write: if false;
+    }
+
+    match /systemSettings/{docId} {
+      allow get: if (docId == 'public')
+        || (docId == 'partnerProgram' && isSignedIn())
+        || (docId == 'private' && isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && (docId == 'public' || docId == 'partnerProgram' || docId == 'private');
+      allow delete: if false;
+    }
+
+    match /admins/{uid} {
+      allow get: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(uid)
+        && uid == request.auth.uid
+        && isValidAdminDoc(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(uid) && uid != request.auth.uid;
+    }
+
+    match /partnerPublic/{uid} {
+      allow get: if isValidId(uid);
+      allow list: if resource.data.status == 'active' || isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(uid)
+        && isOwner(uid)
+        && isValidPartnerPublic(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().status == 'active'
+        && incoming().visits == 0
+        && (!incoming().keys().hasAny(['inviteVisits']) || incoming().inviteVisits == 0)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/salesPartners/$(uid));
+      allow update: if isValidId(uid) && isValidPartnerPublic(incoming()) && (
+        isAdmin() ||
+        (isVerifiedUser() && isOwner(uid)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'gov', 'avatar', 'updatedAt'])
+          && incoming().uid == existing().uid
+          && incoming().slug == existing().slug
+          && incoming().code == existing().code
+          && incoming().status == existing().status
+          && incoming().referredByUid == existing().referredByUid
+          && incoming().visits == existing().visits
+          && (!incoming().keys().hasAny(['inviteVisits']) || !existing().keys().hasAny(['inviteVisits']) || incoming().inviteVisits == existing().inviteVisits)
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time) ||
+        (existing().status == 'active'
+          && incoming().diff(existing()).affectedKeys().hasOnly(['visits', 'updatedAt'])
+          && incoming().visits == existing().visits + 1
+          && incoming().uid == existing().uid
+          && incoming().slug == existing().slug
+          && incoming().code == existing().code
+          && incoming().status == existing().status
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time) ||
+        (existing().status == 'active'
+          && incoming().diff(existing()).affectedKeys().hasOnly(['inviteVisits', 'updatedAt'])
+          && (
+            (!existing().keys().hasAny(['inviteVisits']) && incoming().inviteVisits == 1) ||
+            (existing().keys().hasAny(['inviteVisits']) && incoming().inviteVisits == existing().inviteVisits + 1)
+          )
+          && incoming().uid == existing().uid
+          && incoming().slug == existing().slug
+          && incoming().code == existing().code
+          && incoming().status == existing().status
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time)
+      );
+      allow delete: if false;
+    }
+
+    match /salesPartners/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isVerifiedUser()
+        && isValidId(uid)
+        && isOwner(uid)
+        && isValidSalesPartner(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().role == 'partner'
+        && incoming().status == 'active'
+        && incoming().visits == 0
+        && (!incoming().keys().hasAny(['inviteVisits']) || incoming().inviteVisits == 0)
+        && incoming().balanceDue == 0
+        && incoming().balancePending == 0
+        && incoming().balancePaid == 0
+        && incoming().pointsBalance == 0
+        && incoming().rewardClaimedTotal == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/partnerPublic/$(uid))
+        && (!incoming().keys().hasAny(['referredByUid']) || incoming().referredByUid == null || (
+          incoming().referredByUid != uid &&
+          exists(/databases/$(database)/documents/partnerPublic/$(incoming().referredByUid)) &&
+          get(/databases/$(database)/documents/partnerPublic/$(incoming().referredByUid)).data.status == 'active'
+        ));
+      allow update: if isValidId(uid) && isValidSalesPartner(incoming()) && (
+        isAdmin() ||
+        (isVerifiedUser() && isOwner(uid)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'gov', 'avatar', 'onboardingCompleted', 'updatedAt'])
+          && incoming().uid == existing().uid
+          && incoming().email == existing().email
+          && incoming().slug == existing().slug
+          && incoming().code == existing().code
+          && incoming().referredByUid == existing().referredByUid
+          && incoming().role == existing().role
+          && incoming().status == existing().status
+          && incoming().visits == existing().visits
+          && (!incoming().keys().hasAny(['inviteVisits']) || !existing().keys().hasAny(['inviteVisits']) || incoming().inviteVisits == existing().inviteVisits)
+          && incoming().balanceDue == existing().balanceDue
+          && incoming().balancePending == existing().balancePending
+          && incoming().balancePaid == existing().balancePaid
+          && incoming().pointsBalance == existing().pointsBalance
+          && incoming().rewardClaimedTotal == existing().rewardClaimedTotal
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time)
+      );
+      allow delete: if false;
+    }
+
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && (
+        isAdmin() ||
+        (isSignedIn() && (existing().partnerId == request.auth.uid || existing().inviterUid == request.auth.uid))
+      );
+      allow list: if isAdmin() || (
+        isSignedIn() && (resource.data.partnerId == request.auth.uid || resource.data.inviterUid == request.auth.uid)
+      );
+      allow create: if isValidId(orderId)
+        && isValidOrder(incoming())
+        && incoming().status == 'new'
+        && incoming().commissionSettled == false
+        && incoming().settledPersonalAmount == 0
+        && incoming().settledTeamAmount == 0
+        && incoming().pointsAwarded == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (!incoming().keys().hasAny(['partnerId']) || incoming().partnerId == null)
+            ? (!incoming().keys().hasAny(['inviterUid']) || incoming().inviterUid == null)
+            : (
+                exists(/databases/$(database)/documents/partnerPublic/$(incoming().partnerId)) &&
+                get(/databases/$(database)/documents/partnerPublic/$(incoming().partnerId)).data.status == 'active' &&
+                (
+                  !incoming().keys().hasAny(['inviterUid']) ||
+                  incoming().inviterUid == null ||
+                  incoming().inviterUid == get(/databases/$(database)/documents/partnerPublic/$(incoming().partnerId)).data.referredByUid
+                )
+              )
+        );
+      allow update: if isValidId(orderId) && isValidOrder(incoming()) && isAdmin()
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /ledger/{entryId} {
+      allow get: if isValidId(entryId) && (
+        isAdmin() || (isSignedIn() && existing().partnerId == request.auth.uid)
+      );
+      allow list: if isAdmin() || (isSignedIn() && resource.data.partnerId == request.auth.uid);
+      allow create: if isValidId(entryId) && isAdmin() && isValidLedgerEntry(incoming())
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /payoutRequests/{requestId} {
+      allow get: if isValidId(requestId) && (
+        isAdmin() || (isSignedIn() && existing().partnerId == request.auth.uid)
+      );
+      allow list: if isAdmin() || (isSignedIn() && resource.data.partnerId == request.auth.uid);
+      allow create: if isValidId(requestId)
+        && isVerifiedUser()
+        && isValidPayoutRequest(incoming())
+        && incoming().partnerId == request.auth.uid
+        && incoming().status == 'قيد المراجعة'
+        && incoming().method == 'mastercard'
+        && (!incoming().keys().hasAny(['cardIssueFlag']) || incoming().cardIssueFlag == false)
+        && (!incoming().keys().hasAny(['transferRef']) || incoming().transferRef == null)
+        && (!incoming().keys().hasAny(['executedAt']) || incoming().executedAt == null)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/salesPartners/$(request.auth.uid))
+        && get(/databases/$(database)/documents/salesPartners/$(request.auth.uid)).data.status == 'active';
+      allow update: if isValidId(requestId) && isValidPayoutRequest(incoming()) && (
+        (isAdmin()
+          && incoming().partnerId == existing().partnerId
+          && incoming().amount == existing().amount
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time) ||
+        (isVerifiedUser()
+          && existing().partnerId == request.auth.uid
+          && existing().cardIssueFlag == true
+          && existing().status != 'تم التحويل'
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'cardHolder', 'cardLast4', 'maskedCard', 'cardIssueFlag',
+            'cardCorrectionNote', 'cardUpdatedAt', 'status', 'updatedAt'
+          ])
+          && incoming().partnerId == existing().partnerId
+          && incoming().partnerName == existing().partnerName
+          && incoming().amount == existing().amount
+          && incoming().method == existing().method
+          && incoming().cardIssueFlag == false
+          && incoming().status == 'قيد المراجعة'
+          && incoming().createdAt == existing().createdAt
+          && incoming().cardUpdatedAt == request.time
+          && incoming().updatedAt == request.time)
+      );
+      allow delete: if false;
+    }
+
+    match /rewardRequests/{requestId} {
+      allow get: if isValidId(requestId) && (
+        isAdmin() || (isSignedIn() && existing().partnerId == request.auth.uid)
+      );
+      allow list: if isAdmin() || (isSignedIn() && resource.data.partnerId == request.auth.uid);
+      allow create: if isValidId(requestId)
+        && isVerifiedUser()
+        && isValidRewardRequest(incoming())
+        && incoming().partnerId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/salesPartners/$(request.auth.uid))
+        && get(/databases/$(database)/documents/salesPartners/$(request.auth.uid)).data.status == 'active';
+      allow update: if isValidId(requestId) && isAdmin() && isValidRewardRequest(incoming())
+        && incoming().partnerId == existing().partnerId
+        && incoming().tierPoints == existing().tierPoints
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /marketingAssets/{assetId} {
+      allow get: if isValidId(assetId) && (isAdmin() || existing().active == true);
+      allow list: if isAdmin() || resource.data.active == true;
+      allow create: if isValidId(assetId) && isAdmin() && isValidMarketingAsset(incoming())
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(assetId) && isAdmin() && isValidMarketingAsset(incoming())
+        && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(assetId) && isAdmin();
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && (
+        isAdmin() || (isSignedIn() && existing().partnerId == request.auth.uid)
+      );
+      allow list: if isAdmin() || (isSignedIn() && resource.data.partnerId == request.auth.uid);
+      allow create: if isValidId(notificationId)
+        && isVerifiedUser()
+        && isValidNotification(incoming())
+        && incoming().read == false
+        && incoming().createdAt == request.time
+        && (
+          isAdmin() ||
+          (
+            incoming().type == 'team_join'
+            && incoming().partnerId != request.auth.uid
+            && existsAfter(/databases/$(database)/documents/salesPartners/$(request.auth.uid))
+            && getAfter(/databases/$(database)/documents/salesPartners/$(request.auth.uid)).data.referredByUid == incoming().partnerId
+          )
+        );
+      allow update: if isValidId(notificationId) && isValidNotification(incoming()) && (
+        isAdmin() ||
+        (
+          isVerifiedUser()
+          && existing().partnerId == request.auth.uid
+          && incoming().diff(existing()).affectedKeys().hasOnly(['read'])
+          && incoming().partnerId == existing().partnerId
+          && incoming().type == existing().type
+          && incoming().title == existing().title
+          && incoming().body == existing().body
+          && incoming().linkTo == existing().linkTo
+          && incoming().eventKey == existing().eventKey
+          && incoming().createdAt == existing().createdAt
+        )
+      );
+      allow delete: if isValidId(notificationId) && isAdmin();
+    }
+
+    match /auditLogs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(logId) && isAdmin() && isValidAuditLog(incoming())
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /recruitmentStats/{statId} {
+      allow get: if isAdmin();
+      allow list: if false;
+      allow create: if statId == 'adminInvite'
+        && incoming().keys().hasAll(['adminInviteVisits', 'updatedAt'])
+        && incoming().keys().hasOnly(['adminInviteVisits', 'updatedAt'])
+        && incoming().adminInviteVisits == 1
+        && incoming().updatedAt == request.time;
+      allow update: if statId == 'adminInvite'
+        && incoming().keys().hasAll(['adminInviteVisits', 'updatedAt'])
+        && incoming().keys().hasOnly(['adminInviteVisits', 'updatedAt'])
+        && incoming().adminInviteVisits == existing().adminInviteVisits + 1
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+  }
+}

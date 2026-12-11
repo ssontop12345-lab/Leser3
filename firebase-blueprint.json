@@ -1,0 +1,366 @@
+{
+  "entities": {
+    "PublicSettings": {
+      "title": "PublicSettings",
+      "description": "Public storefront pricing, delivery rates, attribution duration, availability, confirmed technical specs, approved Iraqi FAQs, and privacy notice.",
+      "type": "object",
+      "properties": {
+        "productName": { "type": "string", "maxLength": 160 },
+        "brandName": { "type": "string", "maxLength": 120 },
+        "price": { "type": "number" },
+        "shippingBaghdad": { "type": "number" },
+        "shippingProvinces": { "type": "number" },
+        "currency": { "type": "string", "maxLength": 20 },
+        "deliveryDays": { "type": "string", "maxLength": 80 },
+        "attributionDays": { "type": "number" },
+        "supportPhone": { "type": "string", "maxLength": 32 },
+        "privacyNotice": { "type": "string", "maxLength": 1000 },
+        "productAvailable": { "type": "boolean" },
+        "scheduleEnabled": { "type": "boolean" },
+        "schedulePauseMessage": { "type": "string", "maxLength": 400 },
+        "specs": { "type": "object" },
+        "faqs": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["productName", "price", "shippingBaghdad", "shippingProvinces", "currency", "productAvailable"]
+    },
+    "PartnerProgramSettings": {
+      "title": "PartnerProgramSettings",
+      "description": "Commission, points, and reward tier settings visible to authenticated partners and admins (never internal product cost).",
+      "type": "object",
+      "properties": {
+        "commissionPersonal": { "type": "number" },
+        "commissionTeam": { "type": "number" },
+        "pointsPerOrder": { "type": "number" },
+        "rewardCap": { "type": "number" },
+        "minWithdrawal": { "type": "number" },
+        "rewardTiers": { "type": "array" },
+        "futureExtensionsEnabled": { "type": "boolean" },
+        "seasonalBonusEnabled": { "type": "boolean" },
+        "leaderIncentiveEnabled": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["commissionPersonal", "commissionTeam", "pointsPerOrder", "rewardCap", "minWithdrawal"]
+    },
+    "PrivateSettings": {
+      "title": "PrivateSettings",
+      "description": "Admin-only internal financial configuration including company purchase cost.",
+      "type": "object",
+      "properties": {
+        "internalCost": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["internalCost"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized admin account marker keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 160 },
+        "role": { "type": "string", "enum": ["admin"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "createdAt"]
+    },
+    "PartnerPublic": {
+      "title": "PartnerPublic",
+      "description": "Non-PII public lookup record for partner store attribution, invite click counts, and L1 team directory.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "slug": { "type": "string", "maxLength": 80 },
+        "code": { "type": "string", "maxLength": 40 },
+        "gov": { "type": "string", "maxLength": 60 },
+        "avatar": { "type": "string", "maxLength": 600 },
+        "status": { "type": "string", "enum": ["active", "paused"] },
+        "referredByUid": { "type": "string", "maxLength": 128 },
+        "visits": { "type": "number" },
+        "inviteVisits": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "slug", "code", "status", "createdAt", "updatedAt"]
+    },
+    "SalesPartner": {
+      "title": "SalesPartner",
+      "description": "Private sales partner account document including PII, onboarding completion, team link, and financial summary.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 24 },
+        "gov": { "type": "string", "maxLength": 60 },
+        "avatar": { "type": "string", "maxLength": 600 },
+        "slug": { "type": "string", "maxLength": 80 },
+        "code": { "type": "string", "maxLength": 40 },
+        "referredByUid": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["active", "paused"] },
+        "role": { "type": "string", "enum": ["partner"] },
+        "visits": { "type": "number" },
+        "inviteVisits": { "type": "number" },
+        "onboardingCompleted": { "type": "boolean" },
+        "balanceDue": { "type": "number" },
+        "balancePending": { "type": "number" },
+        "balancePaid": { "type": "number" },
+        "pointsBalance": { "type": "number" },
+        "rewardClaimedTotal": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "phone", "slug", "code", "status", "role", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer COD order with partner/inviter attribution, admin audit history, and settlement state.",
+      "type": "object",
+      "properties": {
+        "orderCode": { "type": "string", "maxLength": 40 },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "customerPhone": { "type": "string", "maxLength": 24 },
+        "altPhone": { "type": "string", "maxLength": 24 },
+        "gov": { "type": "string", "maxLength": 60 },
+        "area": { "type": "string", "maxLength": 100 },
+        "landmark": { "type": "string", "maxLength": 240 },
+        "note": { "type": "string", "maxLength": 400 },
+        "qty": { "type": "number" },
+        "unitPrice": { "type": "number" },
+        "shippingFee": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "status": {
+          "type": "string",
+          "enum": ["new", "awaiting_confirm", "confirmed", "preparing", "shipped", "delivered", "cancelled", "returned"]
+        },
+        "sourceType": { "type": "string", "maxLength": 40 },
+        "sourceLabel": { "type": "string", "maxLength": 160 },
+        "sourceCode": { "type": "string", "maxLength": 60 },
+        "partnerId": { "type": "string", "maxLength": 128 },
+        "inviterUid": { "type": "string", "maxLength": 128 },
+        "duplicatePhoneFlag": { "type": "boolean" },
+        "duplicateCount": { "type": "number" },
+        "adminNote": { "type": "string", "maxLength": 500 },
+        "sourceCorrectedAt": { "type": "string", "format": "date-time" },
+        "sourceCorrectedBy": { "type": "string", "maxLength": 160 },
+        "sourceCorrectionReason": { "type": "string", "maxLength": 300 },
+        "lastStatusBy": { "type": "string", "maxLength": 160 },
+        "commissionSettled": { "type": "boolean" },
+        "settledPersonalAmount": { "type": "number" },
+        "settledTeamAmount": { "type": "number" },
+        "pointsAwarded": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "orderCode",
+        "customerName",
+        "customerPhone",
+        "gov",
+        "area",
+        "landmark",
+        "qty",
+        "unitPrice",
+        "shippingFee",
+        "totalAmount",
+        "status",
+        "sourceType",
+        "sourceCode",
+        "commissionSettled",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LedgerEntry": {
+      "title": "LedgerEntry",
+      "description": "Immutable financial ledger record for personal/team commissions, reward payouts, and reversals.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "maxLength": 128 },
+        "orderCode": { "type": "string", "maxLength": 40 },
+        "partnerId": { "type": "string", "maxLength": 128 },
+        "sourcePartnerId": { "type": "string", "maxLength": 128 },
+        "sourcePartnerName": { "type": "string", "maxLength": 120 },
+        "kind": { "type": "string", "enum": ["personal_commission", "team_commission", "reward_payout", "reversal"] },
+        "amount": { "type": "number" },
+        "pointsDelta": { "type": "number" },
+        "reason": { "type": "string", "maxLength": 240 },
+        "status": { "type": "string", "enum": ["credited", "reversed", "paid"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["partnerId", "kind", "amount", "reason", "status", "createdAt"]
+    },
+    "PayoutRequest": {
+      "title": "PayoutRequest",
+      "description": "MasterCard-only withdrawal request (never collects CVV/PIN/OTP/expiry).",
+      "type": "object",
+      "properties": {
+        "partnerId": { "type": "string", "maxLength": 128 },
+        "partnerName": { "type": "string", "maxLength": 120 },
+        "amount": { "type": "number" },
+        "method": { "type": "string", "enum": ["mastercard"] },
+        "cardHolder": { "type": "string", "maxLength": 120 },
+        "cardLast4": { "type": "string", "maxLength": 4 },
+        "maskedCard": { "type": "string", "maxLength": 32 },
+        "status": {
+          "type": "string",
+          "enum": ["قيد المراجعة", "مقبول", "قيد التحويل", "تم التحويل", "مرفوض", "طلب جديد"]
+        },
+        "transferRef": { "type": "string", "maxLength": 100 },
+        "adminNote": { "type": "string", "maxLength": 400 },
+        "executedAt": { "type": "string", "format": "date-time" },
+        "cardIssueFlag": { "type": "boolean" },
+        "cardCorrectionNote": { "type": "string", "maxLength": 300 },
+        "cardUpdatedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["partnerId", "partnerName", "amount", "method", "cardHolder", "cardLast4", "maskedCard", "status", "createdAt", "updatedAt"]
+    },
+    "RewardRequest": {
+      "title": "RewardRequest",
+      "description": "Partner claim request for a points tier reward awaiting admin approval.",
+      "type": "object",
+      "properties": {
+        "partnerId": { "type": "string", "maxLength": 128 },
+        "partnerName": { "type": "string", "maxLength": 120 },
+        "tierPoints": { "type": "number" },
+        "rewardAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "adminNote": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["partnerId", "partnerName", "tierPoints", "rewardAmount", "status", "createdAt", "updatedAt"]
+    },
+    "MarketingAsset": {
+      "title": "MarketingAsset",
+      "description": "Admin-managed marketing kit texts, templates, images, and video links with authentic format metadata.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 140 },
+        "category": { "type": "string", "enum": ["product", "lifestyle", "stories", "posts", "copy", "howto", "reply", "video"] },
+        "subTag": { "type": "string", "maxLength": 60 },
+        "body": { "type": "string", "maxLength": 2000 },
+        "mediaUrl": { "type": "string", "maxLength": 300000 },
+        "videoUrl": { "type": "string", "maxLength": 1000 },
+        "fileName": { "type": "string", "maxLength": 160 },
+        "fileFormat": { "type": "string", "maxLength": 24 },
+        "fileSizeLabel": { "type": "string", "maxLength": 40 },
+        "dimensions": { "type": "string", "maxLength": 40 },
+        "ratio": { "type": "string", "maxLength": 20 },
+        "bgFrom": { "type": "string", "maxLength": 24 },
+        "bgTo": { "type": "string", "maxLength": 24 },
+        "active": { "type": "boolean" },
+        "featured": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "category", "active", "createdAt", "updatedAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "Persisted partner-scoped in-app notifications for team joins, order status updates, delivered orders, commissions, payouts, rewards, and new marketing assets.",
+      "type": "object",
+      "properties": {
+        "partnerId": { "type": "string", "maxLength": 128 },
+        "type": {
+          "type": "string",
+          "enum": ["team_join", "new_order", "order_status", "order_delivered", "commission_credited", "payout_updated", "reward_reviewed", "marketing_published"]
+        },
+        "title": { "type": "string", "maxLength": 140 },
+        "body": { "type": "string", "maxLength": 400 },
+        "linkTo": { "type": "string", "maxLength": 120 },
+        "eventKey": { "type": "string", "maxLength": 140 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["partnerId", "type", "title", "body", "linkTo", "eventKey", "read", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable admin/system audit log entry.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 160 },
+        "action": { "type": "string", "maxLength": 80 },
+        "targetType": { "type": "string", "maxLength": 60 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "action", "targetType", "targetId", "summary", "createdAt"]
+    },
+    "RecruitmentStats": {
+      "title": "RecruitmentStats",
+      "description": "Tracks public general admin invite landing page visits without exposing metrics publicly.",
+      "type": "object",
+      "properties": {
+        "adminInviteVisits": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminInviteVisits", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/systemSettings/public": {
+      "schema": { "$ref": "#/entities/PublicSettings" },
+      "description": "Public storefront config and pricing."
+    },
+    "/systemSettings/partnerProgram": {
+      "schema": { "$ref": "#/entities/PartnerProgramSettings" },
+      "description": "Authenticated partner commission and rewards configuration."
+    },
+    "/systemSettings/private": {
+      "schema": { "$ref": "#/entities/PrivateSettings" },
+      "description": "Admin-only internal product cost configuration."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Admin RBAC document keyed by Firebase Auth UID."
+    },
+    "/partnerPublic/{uid}": {
+      "schema": { "$ref": "#/entities/PartnerPublic" },
+      "description": "Public non-PII partner attribution lookup and L1 referral listing."
+    },
+    "/salesPartners/{uid}": {
+      "schema": { "$ref": "#/entities/SalesPartner" },
+      "description": "Private partner PII, phone, onboarding completion, and balances."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "COD customer orders."
+    },
+    "/ledger/{entryId}": {
+      "schema": { "$ref": "#/entities/LedgerEntry" },
+      "description": "Commission, reward payout, and reversal ledger entries."
+    },
+    "/payoutRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/PayoutRequest" },
+      "description": "MasterCard-only partner withdrawal requests."
+    },
+    "/rewardRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/RewardRequest" },
+      "description": "Points tier reward claims."
+    },
+    "/marketingAssets/{assetId}": {
+      "schema": { "$ref": "#/entities/MarketingAsset" },
+      "description": "Marketing kit assets."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "Partner-scoped persisted notifications."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable admin audit trail."
+    },
+    "/recruitmentStats/{statId}": {
+      "schema": { "$ref": "#/entities/RecruitmentStats" },
+      "description": "General recruitment link visit statistics."
+    }
+  }
+}
