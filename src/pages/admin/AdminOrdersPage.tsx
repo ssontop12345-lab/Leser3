@@ -345,8 +345,8 @@ export function AdminOrdersPage() {
         }
       >
         {activeModalOrder && (
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
+          <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+            <div className="min-w-0">
               <h4 className="mb-1 text-sm font-semibold text-plum">بيانات الزبونة والعنوان</h4>
               {activeDupeCount > 1 && (
                 <div className="mb-2 flex items-center gap-2 rounded-xl border border-[#f59e0b]/40 bg-[#fef3c7] px-3 py-2 text-xs text-[#92400e]">
@@ -393,7 +393,7 @@ export function AdminOrdersPage() {
               </div>
             </div>
 
-            <div>
+            <div className="min-w-0">
               <h4 className="mb-1 text-sm font-semibold text-plum">المالية والربح الداخلي (للإدارة)</h4>
               <KeyValueRow
                 k="سعر الجهاز × الكمية"
@@ -590,7 +590,7 @@ export function AdminOrdersPage() {
               </div>
             </div>
 
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-sand-deep bg-white/60 p-3 sm:col-span-2">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-sand-deep bg-white/60 p-3 sm:col-span-2">
               <span className="flex items-center gap-2 text-[0.78rem] text-mist">
                 <StatusBadge status={activeModalOrder.status} />
                 نسخ ملخص الطلب لإرساله للمندوب

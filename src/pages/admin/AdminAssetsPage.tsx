@@ -629,9 +629,19 @@ export function AdminAssetsPage() {
         onClose={handleCloseModal}
         wide
         title={editingId ? 'تعديل مادة تسويقية' : 'إضافة مادة تسويقية جديدة'}
+        footer={
+          <div className="flex flex-wrap gap-2">
+            <Button className="flex-1 sm:flex-initial sm:min-w-44" disabled={saving || uploadingVideo} onClick={() => void handleSave()}>
+              {saving ? 'دا نحفظ...' : uploadingVideo ? 'دا يكتمل الرفع...' : 'حفظ ونشر المادة'}
+            </Button>
+            <Button variant="ghost" onClick={handleCloseModal}>
+              إلغاء
+            </Button>
+          </div>
+        }
       >
         <div className="space-y-3">
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid min-w-0 gap-3 sm:grid-cols-2">
             <Field label="القسم" required>
               <Select
                 value={category}
@@ -807,7 +817,7 @@ export function AdminAssetsPage() {
             </Field>
           )}
 
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid min-w-0 gap-3 sm:grid-cols-2">
             <Field label="اسم الملف للتنزيل" hint="اختياري">
               <Input
                 value={fileName}
@@ -817,7 +827,7 @@ export function AdminAssetsPage() {
               />
             </Field>
             <Field label="الصيغة والحجم" hint="تتعبّى تلقائياً">
-              <div className="grid grid-cols-3 gap-1.5">
+              <div className="grid min-w-0 grid-cols-3 gap-1.5">
                 <Input
                   value={fileFormat}
                   onChange={(e) => setFileFormat(e.target.value)}
@@ -840,7 +850,7 @@ export function AdminAssetsPage() {
             </Field>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid min-w-0 gap-3 sm:grid-cols-3">
             <Field label="ترتيب العرض">
               <Input
                 type="number"
@@ -849,7 +859,7 @@ export function AdminAssetsPage() {
               />
             </Field>
 
-            <label className="mt-6 flex cursor-pointer items-center gap-2 rounded-xl border border-sand bg-white/75 px-3 py-2 text-xs font-medium text-plum">
+            <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-sand bg-white/75 px-3 py-2 text-xs font-medium text-plum sm:mt-6">
               <input
                 type="checkbox"
                 checked={active}
@@ -859,7 +869,7 @@ export function AdminAssetsPage() {
               نشطة (تظهر للشريكات)
             </label>
 
-            <label className="mt-6 flex cursor-pointer items-center gap-2 rounded-xl border border-sand bg-white/75 px-3 py-2 text-xs font-medium text-plum">
+            <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-sand bg-white/75 px-3 py-2 text-xs font-medium text-plum sm:mt-6">
               <input
                 type="checkbox"
                 checked={featured}
@@ -868,15 +878,6 @@ export function AdminAssetsPage() {
               />
               مادة مميزة (بأول القسم)
             </label>
-          </div>
-
-          <div className="flex gap-2 pt-2">
-            <Button block disabled={saving || uploadingVideo} onClick={() => void handleSave()}>
-              {saving ? 'دا نحفظ...' : uploadingVideo ? 'دا يكتمل الرفع...' : 'حفظ ونشر المادة'}
-            </Button>
-            <Button variant="ghost" onClick={handleCloseModal}>
-              إلغاء
-            </Button>
           </div>
         </div>
       </Modal>

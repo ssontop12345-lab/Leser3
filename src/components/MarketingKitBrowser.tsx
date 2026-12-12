@@ -9,6 +9,7 @@ import {
   MessageSquare,
   Share2,
   Star,
+  X,
 } from 'lucide-react';
 import { DEFAULT_MARKETING_ASSETS } from '../data/seed';
 import { useApp, useCopy } from '../context/AppContext';
@@ -569,7 +570,7 @@ export function MarketingKitBrowser({
           })}
         </div>
 
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
           <SearchInput
             value={searchQuery}
             onChange={setSearchQuery}
@@ -609,24 +610,21 @@ export function MarketingKitBrowser({
 
       {lightboxAsset && lightboxAsset.mediaUrl && (
         <div
-          className="fixed inset-0 z-[90] grid place-items-center bg-plum/60 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[90] flex items-center justify-center bg-plum/60 p-3 backdrop-blur-sm sm:p-4"
           onClick={() => setLightboxAsset(null)}
         >
           <div
-            className="pop max-h-[88vh] max-w-3xl overflow-hidden rounded-xl2 bg-cream p-3"
+            role="dialog"
+            aria-modal="true"
+            className="pop flex max-h-[calc(100dvh-1.5rem)] w-full max-w-[min(100%,48rem)] flex-col overflow-hidden rounded-xl2 border border-sand bg-cream p-3 shadow-[var(--shadow-lift)]"
             onClick={(e) => e.stopPropagation()}
           >
-            <img
-              src={lightboxAsset.mediaUrl}
-              alt={lightboxAsset.title}
-              className="max-h-[65vh] w-full rounded-xl bg-white object-contain p-1"
-            />
-            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-              <div className="min-w-0">
+            <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
+              <div className="min-w-0 flex-1">
                 <p className="truncate text-[0.84rem] font-semibold text-plum">
                   {lightboxAsset.title}
                 </p>
-                <p className="text-[0.72rem] text-mist">
+                <p className="truncate text-[0.72rem] text-mist">
                   {[
                     lightboxAsset.fileName,
                     lightboxAsset.fileFormat,
@@ -637,26 +635,43 @@ export function MarketingKitBrowser({
                     .join(' · ') || 'معاينة — اضغطي بأي مكان للإغلاق'}
                 </p>
               </div>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  size="sm"
-                  onClick={() => void triggerDownload(lightboxAsset, lightboxAsset.mediaUrl!)}
-                  icon={<Download className="size-4" />}
-                >
-                  تنزيل الأصل
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={shareTextOrCopy(
-                    `${lightboxAsset.body || lightboxAsset.title}\n\nللطلب المباشر:\n${storeLink}`,
-                    lightboxAsset,
-                  )}
-                  icon={<Share2 className="size-4" />}
-                >
-                  مشاركة النص والرابط
-                </Button>
-              </div>
+              <button
+                type="button"
+                aria-label="إغلاق المعاينة"
+                onClick={() => setLightboxAsset(null)}
+                className="shrink-0 cursor-pointer rounded-full border border-sand bg-white p-1.5 text-mist transition hover:text-orchid"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              <img
+                src={lightboxAsset.mediaUrl}
+                alt={lightboxAsset.title}
+                className="max-h-[55dvh] w-full rounded-xl bg-white object-contain p-1 sm:max-h-[65vh]"
+              />
+            </div>
+
+            <div className="mt-2.5 flex shrink-0 flex-wrap gap-2 pt-1 pb-[env(safe-area-inset-bottom)]">
+              <Button
+                size="sm"
+                onClick={() => void triggerDownload(lightboxAsset, lightboxAsset.mediaUrl!)}
+                icon={<Download className="size-4" />}
+              >
+                تنزيل الأصل
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={shareTextOrCopy(
+                  `${lightboxAsset.body || lightboxAsset.title}\n\nللطلب المباشر:\n${storeLink}`,
+                  lightboxAsset,
+                )}
+                icon={<Share2 className="size-4" />}
+              >
+                مشاركة النص والرابط
+              </Button>
             </div>
           </div>
         </div>

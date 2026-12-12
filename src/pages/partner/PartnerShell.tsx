@@ -146,7 +146,7 @@ export function PartnerShell() {
   const activeTourNavTo = tourOpen ? PARTNER_TOUR_STEPS[tourStep]?.navTo : null;
 
   return (
-    <div className="relative min-h-screen pb-24 lg:pb-10">
+    <div className="relative min-h-screen overflow-x-clip pb-24 lg:pb-10">
       <div className="ambient" />
 
       <header
@@ -301,15 +301,15 @@ export function PartnerShell() {
         title="كل الأقسام"
         subtitle="تنقّلي بسهولة بلوحة شريكة المبيعات"
       >
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid min-w-0 grid-cols-2 gap-2">
           {PARTNER_NAV.filter((i) => !MOBILE_NAV.some((m) => m.to === i.to)).map((item) => (
             <Link
               key={item.to}
               to={item.to}
-              className="flex items-center gap-2 rounded-xl border border-sand bg-white/80 p-3 text-[0.8rem] font-medium text-plum transition hover:border-orchid hover:text-orchid-deep"
+              className="flex min-w-0 items-center gap-2 rounded-xl border border-sand bg-white/80 p-3 text-[0.78rem] font-medium text-plum transition hover:border-orchid hover:text-orchid-deep sm:text-[0.8rem]"
             >
-              <Icon name={item.icon} className="size-4 text-orchid" />
-              {item.label}
+              <Icon name={item.icon} className="size-4 shrink-0 text-orchid" />
+              <span className="min-w-0 break-words">{item.label}</span>
             </Link>
           ))}
         </div>

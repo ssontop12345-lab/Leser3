@@ -188,6 +188,48 @@ export function ManualOrderModal({ open, onClose, onSuccess }: ManualOrderModalP
           ? 'الطلب وصل فوراً لقسم الإدارة وبانتظار التأكيد الهاتفي والشحن'
           : `سجّلي طلب الزبونة مباشرة باسمج (${partnerAccount.displayName}) — يظهر فوراً بجدول طلباتج وعند الإدارة`
       }
+      footer={
+        createdSummary ? (
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="soft"
+              onClick={copySummaryText}
+              icon={<ClipboardCopy className="size-4" />}
+            >
+              نسخ ملخص الطلب للزبونة
+            </Button>
+            <Button
+              variant="ghost"
+              onClick={resetForm}
+              icon={<Plus className="size-4" />}
+            >
+              إضافة طلب يدوي ثاني
+            </Button>
+            <Link
+              to="/partner/orders"
+              onClick={handleClose}
+              className="btn btn-primary px-5 py-2.5 text-sm"
+            >
+              <ShoppingBag className="size-4" />
+              متابعة طلباتي
+            </Link>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={handleClose} disabled={submitting}>
+              إلغاء
+            </Button>
+            <Button
+              type="submit"
+              form="manual-order-form"
+              disabled={submitting || Boolean(blockedReason)}
+              icon={<PackagePlus className="size-4" />}
+            >
+              {submitting ? 'دا نسجّل الطلب...' : 'تثبيت الطلب اليدوي'}
+            </Button>
+          </div>
+        )
+      }
     >
       {createdSummary ? (
         <div className="space-y-4">
@@ -223,34 +265,9 @@ export function ManualOrderModal({ open, onClose, onSuccess }: ManualOrderModalP
               v={formatCurrency(createdSummary.totalAmount, publicSettings.currency)}
             />
           </div>
-
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="soft"
-              onClick={copySummaryText}
-              icon={<ClipboardCopy className="size-4" />}
-            >
-              نسخ ملخص الطلب للزبونة
-            </Button>
-            <Button
-              variant="ghost"
-              onClick={resetForm}
-              icon={<Plus className="size-4" />}
-            >
-              إضافة طلب يدوي ثاني
-            </Button>
-            <Link
-              to="/partner/orders"
-              onClick={handleClose}
-              className="btn btn-primary px-5 py-2.5 text-sm"
-            >
-              <ShoppingBag className="size-4" />
-              متابعة طلباتي
-            </Link>
-          </div>
         </div>
       ) : (
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form id="manual-order-form" onSubmit={handleSubmit} className="space-y-4">
           {blockedReason && (
             <div className="flex items-start gap-2.5 rounded-xl border border-[#eaa9b7] bg-[#fbe4e9] p-3 text-xs leading-relaxed text-[#8d3c50]">
               <AlertTriangle className="mt-0.5 size-4 shrink-0" />
@@ -265,7 +282,7 @@ export function ManualOrderModal({ open, onClose, onSuccess }: ManualOrderModalP
             </div>
           )}
 
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid min-w-0 gap-3 sm:grid-cols-2">
             <Field label="الاسم الكامل للزبونة" required error={errors.customerName}>
               <Input
                 value={customerName}
@@ -424,19 +441,6 @@ export function ManualOrderModal({ open, onClose, onSuccess }: ManualOrderModalP
           {errors.consent && (
             <p className="text-[0.72rem] font-medium text-[#a84a5f]">{errors.consent}</p>
           )}
-
-          <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-            <Button type="button" variant="ghost" onClick={handleClose} disabled={submitting}>
-              إلغاء
-            </Button>
-            <Button
-              type="submit"
-              disabled={submitting || Boolean(blockedReason)}
-              icon={<PackagePlus className="size-4" />}
-            >
-              {submitting ? 'دا نسجّل الطلب...' : 'تثبيت الطلب اليدوي'}
-            </Button>
-          </div>
         </form>
       )}
     </Modal>

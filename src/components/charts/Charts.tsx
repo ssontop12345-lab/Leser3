@@ -103,9 +103,10 @@ export function VerticalBarChart({
 
       {hoverIdx !== null && labels[hoverIdx] !== undefined && (
         <div
-          className="pointer-events-none absolute top-2 z-10 rounded-xl bg-ink px-3 py-2 text-[0.72rem] shadow-lg"
+          className="pointer-events-none absolute top-2 z-10 max-w-[calc(100%-1rem)] rounded-xl bg-ink px-3 py-2 text-[0.72rem] shadow-lg"
           style={{
-            left: `${Math.min(80, Math.max(8, ((hoverIdx + 0.5) / count) * 84))}%`,
+            left: `${Math.min(88, Math.max(12, ((hoverIdx + 0.5) / count) * 100))}%`,
+            transform: hoverIdx >= count / 2 ? 'translateX(-85%)' : 'translateX(-15%)',
           }}
         >
           <p className="font-semibold text-shell">{labels[hoverIdx]}</p>
@@ -283,9 +284,10 @@ export function LineAreaChart({
 
       {hoverIdx !== null && labels[hoverIdx] !== undefined && (
         <div
-          className="pointer-events-none absolute top-4 z-10 rounded-xl bg-ink px-3 py-2 text-[0.72rem] shadow-lg"
+          className="pointer-events-none absolute top-4 z-10 max-w-[calc(100%-1rem)] rounded-xl bg-ink px-3 py-2 text-[0.72rem] shadow-lg"
           style={{
-            left: `${Math.min(76, Math.max(8, (hoverIdx / Math.max(1, count - 1)) * 78))}%`,
+            left: `${Math.min(88, Math.max(12, (hoverIdx / Math.max(1, count - 1)) * 100))}%`,
+            transform: hoverIdx >= count / 2 ? 'translateX(-85%)' : 'translateX(-15%)',
           }}
         >
           <p className="mb-1 font-semibold text-shell">{labels[hoverIdx]}</p>

@@ -482,6 +482,21 @@ export function PartnerWalletPage() {
         onClose={() => setWithdrawModalOpen(false)}
         title="طلب سحب الأرباح بالماستر كارد"
         subtitle={`المتاح حالياً: ${formatCurrency(payoutSummary.availableBalance, publicSettings.currency)}`}
+        footer={
+          <div className="flex flex-wrap gap-2">
+            <Button
+              className="flex-1 sm:flex-initial"
+              disabled={submitting || isPaused}
+              onClick={handleWithdrawSubmit}
+              icon={<Icon name="send" className="size-4" />}
+            >
+              {submitting ? 'دا نرسل الطلب...' : 'إرسال طلب السحب'}
+            </Button>
+            <Button variant="ghost" onClick={() => setWithdrawModalOpen(false)}>
+              إلغاء
+            </Button>
+          </div>
+        }
       >
         <div className="space-y-3">
           <div className="grid gap-2 sm:grid-cols-2">
@@ -580,20 +595,6 @@ export function PartnerWalletPage() {
               {formError}
             </p>
           )}
-
-          <div className="flex gap-2">
-            <Button
-              block
-              disabled={submitting || isPaused}
-              onClick={handleWithdrawSubmit}
-              icon={<Icon name="send" className="size-4" />}
-            >
-              {submitting ? 'دا نرسل الطلب...' : 'إرسال طلب السحب'}
-            </Button>
-            <Button variant="ghost" onClick={() => setWithdrawModalOpen(false)}>
-              إلغاء
-            </Button>
-          </div>
         </div>
       </Modal>
 
@@ -602,6 +603,20 @@ export function PartnerWalletPage() {
         onClose={() => setFixRequestId(null)}
         title="تصحيح بيانات الماستر كارد"
         subtitle="ينحفظ الاسم وآخر ٤ أرقام فقط ويرجع الطلب للمراجعة بدون ما يضيع رصيدج"
+        footer={
+          <div className="flex flex-wrap gap-2">
+            <Button
+              className="flex-1 sm:flex-initial"
+              disabled={fixing}
+              onClick={() => void handleCardCorrectionSubmit()}
+            >
+              {fixing ? 'دا نحفظ التعديل...' : 'حفظ التصحيح وإرجاع للمراجعة'}
+            </Button>
+            <Button variant="ghost" onClick={() => setFixRequestId(null)}>
+              إلغاء
+            </Button>
+          </div>
+        }
       >
         <div className="space-y-3">
           <Field label="الاسم المكتوب على بطاقة الماستر كارد" required>
@@ -650,15 +665,6 @@ export function PartnerWalletPage() {
               {fixError}
             </p>
           )}
-
-          <div className="flex gap-2">
-            <Button block disabled={fixing} onClick={() => void handleCardCorrectionSubmit()}>
-              {fixing ? 'دا نحفظ التعديل...' : 'حفظ التصحيح وإرجاع للمراجعة'}
-            </Button>
-            <Button variant="ghost" onClick={() => setFixRequestId(null)}>
-              إلغاء
-            </Button>
-          </div>
         </div>
       </Modal>
     </div>

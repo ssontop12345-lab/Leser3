@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowUpRight,
   AtSign,
@@ -69,6 +70,10 @@ import type { LucideIcon } from 'lucide-react';
 import { ORDER_SOURCES, ORDER_STATUS_META } from '../../data/seed';
 import { useApp, useCopy } from '../../context/AppContext';
 import type { OrderStatus, SourceType } from '../../types';
+import {
+  computeDropdownPosition,
+  type DropdownPositionResult,
+} from '../../utils/dropdownPosition';
 
 export function cn(...classes: Array<string | false | null | undefined>): string {
   return classes.filter(Boolean).join(' ');
@@ -502,18 +507,304 @@ export function Input({
   return <input className={cn('field', error && 'field-err', className)} {...rest} />;
 }
 
+interface ParsedSelectOption {
+  value: string;
+  label: string;
+  disabled: boolean;
+}
+
+function extractNodeText(node: React.ReactNode): string {
+  if (node == null || typeof node === 'boolean') return '';
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(extractNodeText).join('');
+  if (React.isValidElement<{ children?: React.ReactNode }>(node)) {
+    return extractNodeText(node.props.children);
+  }
+  return '';
+}
+
+function collectSelectOptions(children: React.ReactNode): ParsedSelectOption[] {
+  const list: ParsedSelectOption[] = [];
+  React.Children.forEach(children, (child) => {
+    if (!React.isValidElement<Record<string, unknown>>(child)) return;
+    if (child.type === 'option') {
+      const label = extractNodeText(child.props.children as React.ReactNode).trim();
+      const rawValue = child.props.value;
+      const value = rawValue !== undefined ? String(rawValue) : label;
+      list.push({
+        value,
+        label: label || value,
+        disabled: Boolean(child.props.disabled),
+      });
+    } else if (child.props?.children) {
+      list.push(...collectSelectOptions(child.props.children as React.ReactNode));
+    }
+  });
+  return list;
+}
+
+function useIsMobileViewport(): boolean {
+  const [isMobile, setIsMobile] = useState<boolean>(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(max-width: 767px)').matches
+      : false,
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 767px)');
+    const update = () => setIsMobile(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
+
+  return isMobile;
+}
+
 export function Select({
   error,
   className,
   children,
+  value,
+  defaultValue,
+  onChange,
+  disabled,
+  id,
+  name,
+  'aria-label': ariaLabel,
   ...rest
 }: React.SelectHTMLAttributes<HTMLSelectElement> & { error?: boolean }) {
+  const isMobile = useIsMobileViewport();
+  const [open, setOpen] = useState(false);
+  const [menuPos, setMenuPos] = useState<DropdownPositionResult | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const listboxId = useId();
+
+  const options = useMemo(() => collectSelectOptions(children), [children]);
+  const stringValue = value !== undefined ? String(value) : defaultValue !== undefined ? String(defaultValue) : undefined;
+  const selectedOption = useMemo(
+    () => options.find((opt) => opt.value === stringValue) ?? options[0] ?? null,
+    [options, stringValue],
+  );
+
+  const updateMenuPosition = useCallback(() => {
+    const el = triggerRef.current;
+    if (!el || typeof window === 'undefined') return;
+    const rect = el.getBoundingClientRect();
+    const vv = window.visualViewport;
+    const vpWidth = vv?.width ?? window.innerWidth;
+    const vpHeight = vv?.height ?? window.innerHeight;
+    const offsetLeft = vv?.offsetLeft ?? 0;
+    const offsetTop = vv?.offsetTop ?? 0;
+    const isRtl =
+      window.getComputedStyle(el).direction === 'rtl' ||
+      document.documentElement.dir === 'rtl';
+
+    setMenuPos(
+      computeDropdownPosition({
+        triggerRect: rect,
+        viewport: {
+          width: vpWidth,
+          height: vpHeight,
+          offsetLeft,
+          offsetTop,
+          layoutHeight: window.innerHeight,
+        },
+        optionsCount: options.length,
+        rtl: isRtl,
+      }),
+    );
+  }, [options.length]);
+
+  useEffect(() => {
+    if (!open) return;
+    updateMenuPosition();
+
+    let raf2 = 0;
+    const raf1 = window.requestAnimationFrame(() => {
+      updateMenuPosition();
+      raf2 = window.requestAnimationFrame(updateMenuPosition);
+    });
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+
+    const onViewportChange = (e: Event) => {
+      if (e.type === 'scroll' && menuRef.current && e.target instanceof Node && menuRef.current.contains(e.target)) {
+        return;
+      }
+      updateMenuPosition();
+    };
+
+    window.addEventListener('resize', onViewportChange, { passive: true });
+    window.addEventListener('scroll', onViewportChange, { capture: true, passive: true });
+    window.visualViewport?.addEventListener('resize', onViewportChange);
+    window.visualViewport?.addEventListener('scroll', onViewportChange);
+    document.addEventListener('keydown', onKeyDown, true);
+
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      window.cancelAnimationFrame(raf2);
+      window.removeEventListener('resize', onViewportChange);
+      window.removeEventListener('scroll', onViewportChange, true);
+      window.visualViewport?.removeEventListener('resize', onViewportChange);
+      window.visualViewport?.removeEventListener('scroll', onViewportChange);
+      document.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [open, updateMenuPosition]);
+
+  useEffect(() => {
+    if (!open || !menuRef.current || !selectedOption) return;
+    const container = menuRef.current;
+    const activeItem = container.querySelector<HTMLElement>('[data-selected="true"]');
+    if (!activeItem) return;
+    const itemTop = activeItem.offsetTop;
+    const itemBottom = itemTop + activeItem.offsetHeight;
+    if (itemTop < container.scrollTop) {
+      container.scrollTop = Math.max(0, itemTop - 6);
+    } else if (itemBottom > container.scrollTop + container.clientHeight) {
+      container.scrollTop = itemBottom - container.clientHeight + 6;
+    }
+  }, [open, selectedOption]);
+
+  useEffect(() => {
+    if (disabled && open) setOpen(false);
+  }, [disabled, open]);
+
+  if (!isMobile) {
+    return (
+      <div className="relative max-w-full">
+        <select
+          id={id}
+          name={name}
+          value={value}
+          defaultValue={defaultValue}
+          onChange={onChange}
+          disabled={disabled}
+          aria-label={ariaLabel}
+          className={cn('field appearance-none pl-9', error && 'field-err', className)}
+          {...rest}
+        >
+          {children}
+        </select>
+        <ChevronDown className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-orchid" />
+      </div>
+    );
+  }
+
+  const handleSelectOption = (nextValue: string) => {
+    setOpen(false);
+    if (onChange) {
+      onChange({
+        target: { value: nextValue, name: name ?? '' },
+        currentTarget: { value: nextValue, name: name ?? '' },
+      } as React.ChangeEvent<HTMLSelectElement>);
+    }
+  };
+
   return (
-    <div className="relative">
-      <select className={cn('field appearance-none pl-9', error && 'field-err', className)} {...rest}>
-        {children}
-      </select>
-      <ChevronDown className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-orchid" />
+    <div className="relative w-full min-w-0 max-w-full">
+      <button
+        ref={triggerRef}
+        id={id}
+        type="button"
+        disabled={disabled}
+        aria-label={ariaLabel}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={open ? listboxId : undefined}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (disabled) return;
+          setOpen((prev) => !prev);
+        }}
+        className={cn(
+          'field flex min-w-0 max-w-full cursor-pointer items-center justify-between gap-2 pl-9 text-right disabled:cursor-not-allowed disabled:opacity-60',
+          error && 'field-err',
+          className,
+        )}
+      >
+        <span className="min-w-0 flex-1 truncate text-right">
+          {selectedOption?.label || 'اختاري...'}
+        </span>
+      </button>
+      <ChevronDown
+        className={cn(
+          'pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-orchid transition-transform duration-200',
+          open && 'rotate-180',
+        )}
+      />
+
+      {open &&
+        menuPos &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div onClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}>
+            <div
+              className="fixed inset-0 z-[119] bg-transparent"
+              onClick={(e) => {
+                e.stopPropagation();
+                setOpen(false);
+              }}
+            />
+            <div
+              ref={menuRef}
+              id={listboxId}
+              role="listbox"
+              aria-label={ariaLabel}
+              style={{
+                left: menuPos.left,
+                width: menuPos.width,
+                maxHeight: menuPos.maxHeight,
+                ...(menuPos.placement === 'top'
+                  ? { bottom: menuPos.bottom }
+                  : { top: menuPos.top }),
+              }}
+              className={cn(
+                'fixed z-[120] overflow-y-auto overflow-x-hidden rounded-xl border border-sand bg-cream/98 p-1.5 shadow-[var(--shadow-lift)] backdrop-blur-xl',
+                menuPos.placement === 'top' ? 'origin-bottom' : 'origin-top',
+              )}
+            >
+              {options.map((opt, idx) => {
+                const isSelected = selectedOption?.value === opt.value;
+                return (
+                  <button
+                    key={`${opt.value}-${idx}`}
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    data-selected={isSelected ? 'true' : undefined}
+                    disabled={opt.disabled}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (opt.disabled) return;
+                      handleSelectOption(opt.value);
+                    }}
+                    className={cn(
+                      'flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-right text-[0.84rem] transition disabled:cursor-not-allowed disabled:opacity-45',
+                      isSelected
+                        ? 'bg-lilac-soft font-semibold text-orchid-deep'
+                        : 'text-plum hover:bg-shell active:bg-shell',
+                    )}
+                  >
+                    <span className="min-w-0 flex-1 break-words text-right leading-snug">
+                      {opt.label}
+                    </span>
+                    {isSelected && <Check className="size-4 shrink-0 text-orchid-deep" />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
@@ -663,33 +954,39 @@ export function Modal({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-end justify-center sm:items-center">
+    <div className="fixed inset-0 z-[80] flex items-end justify-center p-0 sm:items-center sm:p-4">
       <div className="absolute inset-0 bg-plum/40 backdrop-blur-sm" onClick={onClose} />
       <div
         role="dialog"
         aria-modal="true"
         className={cn(
-          'pop relative max-h-[88vh] w-full overflow-y-auto rounded-t-xl3 border border-sand bg-cream shadow-[var(--shadow-lift)] sm:rounded-xl2',
+          'pop relative flex max-h-[90dvh] w-full max-w-full flex-col overflow-hidden rounded-t-xl3 border border-sand bg-cream shadow-[var(--shadow-lift)] sm:max-h-[88vh] sm:rounded-xl2',
           wide ? 'sm:max-w-3xl' : 'sm:max-w-lg',
         )}
       >
-        <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-sand/80 bg-cream/95 px-5 py-4 backdrop-blur">
-          <div>
-            <h3 className="text-lg leading-tight">{title}</h3>
-            {subtitle && <p className="mt-0.5 text-[0.78rem] text-mist">{subtitle}</p>}
+        <div className="z-10 flex shrink-0 items-start justify-between gap-3 border-b border-sand/80 bg-cream/95 px-4 py-3.5 backdrop-blur sm:gap-4 sm:px-5 sm:py-4">
+          <div className="min-w-0 flex-1">
+            <h3 className="break-words text-base leading-tight sm:text-lg">{title}</h3>
+            {subtitle && (
+              <p className="mt-0.5 break-words text-[0.76rem] text-mist sm:text-[0.78rem]">
+                {subtitle}
+              </p>
+            )}
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="إغلاق"
-            className="cursor-pointer rounded-full border border-sand bg-white p-2 text-mist transition hover:rotate-90 hover:text-orchid"
+            className="shrink-0 cursor-pointer rounded-full border border-sand bg-white p-2 text-mist transition hover:rotate-90 hover:text-orchid"
           >
             <X className="size-4" />
           </button>
         </div>
-        <div className="px-5 py-4">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-4 py-4 sm:px-5">
+          {children}
+        </div>
         {footer && (
-          <div className="sticky bottom-0 border-t border-sand/80 bg-cream/95 px-5 py-3 backdrop-blur">
+          <div className="z-10 max-h-[34dvh] shrink-0 overflow-y-auto border-t border-sand/80 bg-cream/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:max-h-none sm:overflow-visible sm:px-5 sm:py-3 sm:pb-3">
             {footer}
           </div>
         )}
@@ -701,12 +998,12 @@ export function Modal({
 export function ToastStack() {
   const { toasts } = useApp();
   return (
-    <div className="pointer-events-none fixed bottom-24 left-1/2 z-[100] flex w-[min(92vw,26rem)] -translate-x-1/2 flex-col gap-2 sm:bottom-6">
+    <div className="pointer-events-none fixed bottom-24 left-1/2 z-[100] flex w-[min(92vw,26rem)] max-w-[calc(100vw-1rem)] -translate-x-1/2 flex-col gap-2 sm:bottom-6">
       {toasts.map((item) => (
         <div
           key={item.id}
           className={cn(
-            'rise pointer-events-auto flex items-center gap-2.5 rounded-full border px-4 py-2.5 text-[0.8rem] font-medium shadow-[var(--shadow-lift)] backdrop-blur',
+            'rise pointer-events-auto flex max-w-full items-center gap-2.5 rounded-2xl border px-4 py-2.5 text-[0.8rem] font-medium shadow-[var(--shadow-lift)] backdrop-blur sm:rounded-full',
             item.kind === 'warn'
               ? 'border-[#eaa9b7] bg-[#fbe4e9]/95 text-[#8d3c50]'
               : item.kind === 'info'
@@ -716,9 +1013,9 @@ export function ToastStack() {
         >
           <Icon
             name={item.kind === 'warn' ? 'alert' : item.kind === 'info' ? 'info' : 'check'}
-            className="size-4"
+            className="size-4 shrink-0"
           />
-          {item.text}
+          <span className="min-w-0 break-words">{item.text}</span>
         </div>
       ))}
     </div>

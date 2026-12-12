@@ -329,8 +329,8 @@ export function AdminPartnersPage() {
         }
       >
         {selectedRow && (
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-3">
+          <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+            <div className="min-w-0 space-y-3">
               <div className="flex items-center gap-3 rounded-xl bg-shell/70 p-3">
                 <Avatar
                   src={selectedRow.partner.avatar}
@@ -338,9 +338,9 @@ export function AdminPartnersPage() {
                   size={54}
                   ring
                 />
-                <div className="text-[0.76rem] leading-relaxed text-plum">
+                <div className="min-w-0 flex-1 text-[0.76rem] leading-relaxed text-plum">
                   <p className="ltr-inline mark">{selectedRow.partner.phone}</p>
-                  <p className="ltr-inline text-mist">{selectedRow.partner.email}</p>
+                  <p className="ltr-inline break-all text-mist">{selectedRow.partner.email}</p>
                   <p className="text-mist">{selectedRow.partner.gov}</p>
                 </div>
               </div>
@@ -372,7 +372,7 @@ export function AdminPartnersPage() {
               </div>
             </div>
 
-            <div>
+            <div className="min-w-0">
               <KeyValueRow
                 k="الداعية (المستوى الأعلى)"
                 v={

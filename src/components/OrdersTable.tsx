@@ -155,14 +155,21 @@ export function OrdersTable({
 
               return (
                 <li key={order.id}>
-                  <button
-                    type="button"
+                  <div
+                    role="button"
+                    tabIndex={0}
                     onClick={() => onRowClick?.(order)}
-                    className="w-full cursor-pointer rounded-xl border border-sand bg-white/80 p-3 text-right transition active:scale-[0.99]"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onRowClick?.(order);
+                      }
+                    }}
+                    className="w-full min-w-0 cursor-pointer rounded-xl border border-sand bg-white/80 p-3 text-right transition active:scale-[0.99]"
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="flex flex-wrap items-center gap-1.5 truncate text-[0.86rem] font-semibold text-plum">
+                      <div className="min-w-0 flex-1">
+                        <p className="flex flex-wrap items-center gap-1.5 break-words text-[0.86rem] font-semibold text-plum">
                           {order.customerName}
                           {(order.isManualOrder || order.sourceType === 'manual_partner') && (
                             <span className="chip bg-lilac-soft px-2 py-0.5 text-[0.65rem] font-semibold text-orchid-deep ring-1 ring-lilac/70">
@@ -176,19 +183,21 @@ export function OrdersTable({
                             </span>
                           )}
                         </p>
-                        <p className="mark mt-0.5 text-[0.7rem] text-mist">
+                        <p className="mark mt-0.5 break-words text-[0.7rem] text-mist">
                           {order.orderCode} · {formatArabicDate(order.createdAt)}
                         </p>
                       </div>
                       <StatusBadge status={order.status} />
                     </div>
 
-                    <div className="mt-2 grid grid-cols-2 gap-2 text-[0.74rem]">
-                      <span className="flex items-center gap-1 text-mist">
-                        <Icon name="pin" className="size-3.5 text-orchid" />
-                        {order.gov} — {order.area}
+                    <div className="mt-2 grid min-w-0 grid-cols-2 gap-2 text-[0.74rem]">
+                      <span className="flex min-w-0 items-center gap-1 text-mist">
+                        <Icon name="pin" className="size-3.5 shrink-0 text-orchid" />
+                        <span className="truncate">
+                          {order.gov} — {order.area}
+                        </span>
                       </span>
-                      <span className="ltr-inline text-left text-mist tabular-nums">
+                      <span className="ltr-inline min-w-0 truncate text-left text-mist tabular-nums">
                         {order.customerPhone}
                       </span>
                       <span className="font-semibold text-plum tabular-nums">
@@ -198,23 +207,24 @@ export function OrdersTable({
                         {comm.hint}: {comm.text}
                       </span>
                       {showPartner && (
-                        <span className="col-span-2 text-mist">
+                        <span className="col-span-2 break-words text-mist">
                           الشريكة: <b className="text-plum">{getPartnerName(order.partnerId)}</b>
                         </span>
                       )}
                     </div>
 
-                    <div className="mt-2 flex items-center justify-between gap-2 border-t border-dashed border-sand pt-2">
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-dashed border-sand pt-2">
                       <SourceBadge type={order.sourceType} code={order.sourceCode} />
                       {showEditor ? (
-                        <div onClick={(e) => e.stopPropagation()}>
+                        <div className="w-full min-w-0 sm:w-44" onClick={(e) => e.stopPropagation()}>
                           <Select
                             value={order.status}
                             disabled={updatingId === order.id}
+                            aria-label={`حالة طلب ${order.customerName}`}
                             onChange={(e) =>
                               void handleStatusChange(order.id, e.target.value as OrderStatus)
                             }
-                            className="!w-40 !py-1.5 !text-[0.74rem]"
+                            className="w-full !py-1.5 !text-[0.74rem]"
                           >
                             {ORDER_STATUSES.map((st) => (
                               <option key={st} value={st}>
@@ -229,7 +239,7 @@ export function OrdersTable({
                         </span>
                       )}
                     </div>
-                  </button>
+                  </div>
                 </li>
               );
             })}

@@ -163,8 +163,8 @@ export function PartnerOrdersPage() {
         }
       >
         {selectedOrder && (
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
+          <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+            <div className="min-w-0">
               <h4 className="mb-1 text-sm font-semibold text-plum">بيانات الزبونة والتوصيل</h4>
               <KeyValueRow k="الاسم الكامل" v={selectedOrder.customerName} />
               <KeyValueRow
@@ -190,7 +190,7 @@ export function PartnerOrdersPage() {
               )}
             </div>
 
-            <div>
+            <div className="min-w-0">
               <h4 className="mb-1 text-sm font-semibold text-plum">المالية والمصدر</h4>
               <KeyValueRow k="الكمية" v={formatNumber(selectedOrder.qty)} />
               <KeyValueRow

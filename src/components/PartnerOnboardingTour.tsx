@@ -100,7 +100,7 @@ export function PartnerOnboardingTour({
       role="dialog"
       aria-label="الجولة التعريفية لحساب شريكة المبيعات"
     >
-      <div className="pop rounded-xl3 border-2 border-lilac bg-cream/95 p-4 shadow-[var(--shadow-lift)] backdrop-blur-xl sm:p-5">
+      <div className="pop max-h-[calc(100dvh-7.5rem)] overflow-y-auto rounded-xl3 border-2 border-lilac bg-cream/95 p-4 shadow-[var(--shadow-lift)] backdrop-blur-xl sm:p-5 lg:max-h-none">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-orchid-deep to-lilac text-white">
