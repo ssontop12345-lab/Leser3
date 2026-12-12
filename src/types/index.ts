@@ -10,6 +10,7 @@ export type OrderStatus =
 
 export type SourceType =
   | 'partner_link'
+  | 'manual_partner'
   | 'instagram'
   | 'tiktok'
   | 'whatsapp'
@@ -29,6 +30,7 @@ export type RewardRequestStatus = 'pending' | 'approved' | 'rejected';
 export type LedgerKind = 'personal_commission' | 'team_commission' | 'reward_payout' | 'reversal';
 export type LedgerStatus = 'credited' | 'reversed' | 'paid';
 export type MarketingCategory =
+  | 'image'
   | 'product'
   | 'lifestyle'
   | 'stories'
@@ -135,6 +137,13 @@ export interface SalesPartner {
   updatedAt?: unknown;
 }
 
+export interface OrderStatusHistoryEntry {
+  status: OrderStatus;
+  at: string;
+  by: string;
+  note?: string | null;
+}
+
 export interface Order {
   id: string;
   orderCode: string;
@@ -155,6 +164,10 @@ export interface Order {
   sourceCode: string;
   partnerId?: string | null;
   inviterUid?: string | null;
+  isManualOrder?: boolean;
+  createdByUid?: string | null;
+  createdByName?: string | null;
+  statusHistory?: OrderStatusHistoryEntry[];
   duplicatePhoneFlag?: boolean;
   duplicateCount?: number;
   adminNote?: string | null;
@@ -184,6 +197,17 @@ export interface NewOrderInput {
   sourceCode: string;
   partnerId: string | null;
   inviterUid: string | null;
+}
+
+export interface ManualOrderInput {
+  customerName: string;
+  customerPhone: string;
+  altPhone?: string;
+  gov: string;
+  area: string;
+  landmark: string;
+  qty: number;
+  note?: string;
 }
 
 export interface LedgerEntry {
@@ -236,11 +260,15 @@ export interface RewardRequest {
 export interface MarketingAsset {
   id: string;
   title: string;
+  description?: string | null;
   category: MarketingCategory;
   subTag?: string | null;
   body?: string | null;
   mediaUrl?: string | null;
   videoUrl?: string | null;
+  storagePath?: string | null;
+  storageSizeBytes?: number | null;
+  mimeType?: string | null;
   fileName?: string | null;
   fileFormat?: string | null;
   fileSizeLabel?: string | null;

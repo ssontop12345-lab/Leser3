@@ -12,6 +12,7 @@ import {
   getGrowthCoachingPrompts,
   isValidIraqiPhone,
   normalizeIraqiPhone,
+  validateManualOrderInput,
   validateMasterCardInput,
 } from './calculations';
 import {
@@ -214,5 +215,42 @@ test('Team growth funnel stats compute Stage 7 repeat orders and conversion rate
   );
   assert.ok(preRepeatPrompts.some((p) => p.id === 'after-first-order'));
 });
+
+test('Manual partner order validation normalizes Iraqi numbers and rejects missing address or invalid qty', () => {
+  const valid = validateManualOrderInput({
+    customerName: 'زينب علي حسن',
+    customerPhone: '٠٧٧٠ ١٢٣ ٤٥٦٧',
+    altPhone: '0780 999 8877',
+    gov: 'بغداد',
+    area: 'الكرادة',
+    landmark: 'قرب ساحة كهرمانة',
+    qty: 2,
+  });
+  assert.equal(valid.valid, true);
+  assert.equal(valid.normalizedPhone, '07701234567');
+  assert.equal(valid.normalizedAltPhone, '07809998877');
+
+  const baghdadTotal = calcOrderTotalAmount(2, 'بغداد', DEFAULT_PUBLIC_SETTINGS);
+  assert.equal(baghdadTotal.totalAmount, 103000);
+
+  const invalid = validateManualOrderInput({
+    customerName: 'زينب',
+    customerPhone: '06701234567',
+    altPhone: '0770',
+    gov: '',
+    area: 'أ',
+    landmark: 'ش',
+    qty: 6,
+  });
+  assert.equal(invalid.valid, false);
+  assert.ok(invalid.errors.customerName);
+  assert.ok(invalid.errors.customerPhone);
+  assert.ok(invalid.errors.altPhone);
+  assert.ok(invalid.errors.gov);
+  assert.ok(invalid.errors.area);
+  assert.ok(invalid.errors.landmark);
+  assert.ok(invalid.errors.qty);
+});
+
 
 

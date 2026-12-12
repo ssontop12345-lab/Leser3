@@ -6,21 +6,27 @@ import { formatArabicDate } from '../../utils/calculations';
 import { Avatar, Button, cn, Icon, Modal, Reveal } from '../../components/ui/Primitives';
 import { PARTNER_TOUR_STEPS, PartnerOnboardingTour } from '../../components/PartnerOnboardingTour';
 
-const PARTNER_NAV = [
-  { to: '/partner', label: 'لوحتي الرئيسية', icon: 'store', end: true },
+const PARTNER_NAV: Array<{
+  to: string;
+  label: string;
+  mobileLabel?: string;
+  icon: string;
+  end?: boolean;
+}> = [
+  { to: '/partner', label: 'لوحتي الرئيسية', mobileLabel: 'الرئيسية', icon: 'store', end: true },
   { to: '/partner/link', label: 'روابطي التسويقية', icon: 'link' },
   { to: '/partner/team', label: 'فريقي (مستوى ١)', icon: 'users' },
   { to: '/partner/growth', label: 'مركز نمو فريقي', icon: 'trending' },
-  { to: '/partner/orders', label: 'طلباتي', icon: 'packageCheck' },
+  { to: '/partner/orders', label: 'طلباتي', mobileLabel: 'طلباتي', icon: 'packageCheck' },
   { to: '/partner/team-orders', label: 'طلبات فريقي', icon: 'receipt' },
-  { to: '/partner/marketing', label: 'مكتبة التسويق', icon: 'layers' },
-  { to: '/partner/earnings', label: 'محفظتي والسحب', icon: 'wallet' },
+  { to: '/partner/marketing', label: 'مكتبة التسويق', mobileLabel: 'التسويق', icon: 'layers' },
+  { to: '/partner/earnings', label: 'محفظتي والسحب', mobileLabel: 'محفظتي', icon: 'wallet' },
   { to: '/partner/rewards', label: 'نقاطي والمكافآت', icon: 'trophy' },
   { to: '/partner/guide', label: 'المساعدة', icon: 'lightbulb' },
   { to: '/partner/profile', label: 'حسابي', icon: 'user' },
 ];
 
-const MOBILE_NAV = [PARTNER_NAV[0], PARTNER_NAV[1], PARTNER_NAV[3], PARTNER_NAV[7]];
+const MOBILE_NAV = [PARTNER_NAV[0], PARTNER_NAV[4], PARTNER_NAV[6], PARTNER_NAV[7]];
 
 export function PartnerShell() {
   const {
@@ -42,7 +48,6 @@ export function PartnerShell() {
   const [scrolled, setScrolled] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
   const [tourStep, setTourStep] = useState(0);
-  const [dismissedAutoTourUid, setDismissedAutoTourUid] = useState<string | null>(null);
 
   const newOrders = useMemo(
     () => partnerOrders.filter((o) => o.status === 'new' || o.status === 'awaiting_confirm'),
@@ -81,23 +86,7 @@ export function PartnerShell() {
     return () => window.removeEventListener('scroll', onScroll);
   }, [location.pathname]);
 
-  // Trigger onboarding tour automatically once for brand-new accounts
-  useEffect(() => {
-    if (!partnerAccount) return;
-    if (dismissedAutoTourUid === partnerAccount.uid) return;
-    let localDone = false;
-    try {
-      localDone = localStorage.getItem(`lb3_tour_done_${partnerAccount.uid}`) === '1';
-    } catch {
-      localDone = false;
-    }
-    if (!partnerAccount.onboardingCompleted && !localDone) {
-      setTourStep(0);
-      setTourOpen(true);
-    }
-  }, [partnerAccount, dismissedAutoTourUid]);
-
-  // Listen for manual replay trigger from PartnerGuidePage
+  // Listen for manual replay trigger from PartnerGuidePage / StartHere
   useEffect(() => {
     const handleReplay = () => {
       setTourStep(0);
@@ -109,9 +98,6 @@ export function PartnerShell() {
 
   const handleFinishTour = () => {
     setTourOpen(false);
-    if (partnerAccount) {
-      setDismissedAutoTourUid(partnerAccount.uid);
-    }
     void markOnboardingCompleted();
   };
 
@@ -295,7 +281,7 @@ export function PartnerShell() {
               }
             >
               <Icon name={item.icon} className="size-[19px]" />
-              {item.label.split(' ')[0]}
+              {item.mobileLabel ?? item.label.split(' ')[0]}
             </NavLink>
           ))}
           <button

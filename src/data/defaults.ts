@@ -81,6 +81,7 @@ export const ORDER_STATUSES: OrderStatus[] = [
 
 export const ORDER_SOURCES: Record<SourceType, { label: string; icon: string }> = {
   partner_link: { label: 'رابط شريكة', icon: 'link' },
+  manual_partner: { label: 'طلب يدوي', icon: 'shoppingBag' },
   instagram: { label: 'إنستغرام', icon: 'instagram' },
   tiktok: { label: 'تيك توك', icon: 'video' },
   whatsapp: { label: 'واتساب', icon: 'message' },

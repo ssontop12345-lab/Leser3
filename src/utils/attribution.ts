@@ -228,36 +228,54 @@ export function shouldRecordDedupedClick(
   }
 }
 
+export function isImageMarketingCategory(category: string): boolean {
+  return ['image', 'product', 'lifestyle', 'stories', 'posts', 'howto'].includes(category);
+}
+
 export function getFileExtensionFromUrl(url?: string | null, fallbackFormat?: string | null): string {
-  const cleanUrl = (url ?? '').split('?')[0].split('#')[0].trim().toLowerCase();
-  const match = cleanUrl.match(/\.([a-z0-9]{2,5})$/);
+  const rawClean = (url ?? '').split('?')[0].split('#')[0].trim();
+  let decodedClean = rawClean.toLowerCase();
+  try {
+    decodedClean = decodeURIComponent(rawClean).toLowerCase();
+  } catch {
+    // ignore malformed URI sequences
+  }
+  const match = decodedClean.match(/\.([a-z0-9]{2,5})$/);
   if (match) {
     return match[1];
   }
-  if (cleanUrl.startsWith('data:image/')) {
-    const mimeMatch = cleanUrl.match(/^data:image\/([a-z0-9+.-]+);/);
+  if (decodedClean.startsWith('data:image/')) {
+    const mimeMatch = decodedClean.match(/^data:image\/([a-z0-9+.-]+);/);
     if (mimeMatch) {
       return mimeMatch[1] === 'jpeg' ? 'jpg' : mimeMatch[1];
     }
   }
-  if (cleanUrl.startsWith('data:video/')) {
-    const mimeMatch = cleanUrl.match(/^data:video\/([a-z0-9+.-]+);/);
+  if (decodedClean.startsWith('data:video/')) {
+    const mimeMatch = decodedClean.match(/^data:video\/([a-z0-9+.-]+);/);
     if (mimeMatch) return mimeMatch[1];
   }
   const fmt = (fallbackFormat ?? '').trim().toLowerCase();
-  if (fmt === 'png' || fmt === 'jpg' || fmt === 'jpeg' || fmt === 'webp' || fmt === 'mp4' || fmt === 'mov') {
+  if (fmt === 'png' || fmt === 'jpg' || fmt === 'jpeg' || fmt === 'webp' || fmt === 'mp4' || fmt === 'mov' || fmt === 'webm') {
     return fmt === 'jpeg' ? 'jpg' : fmt;
   }
   return 'jpg';
 }
 
 export function isDirectVideoFile(url?: string | null): boolean {
-  const cleanUrl = (url ?? '').split('?')[0].split('#')[0].trim().toLowerCase();
+  const rawClean = (url ?? '').split('?')[0].split('#')[0].trim();
+  let decodedClean = rawClean.toLowerCase();
+  try {
+    decodedClean = decodeURIComponent(rawClean).toLowerCase();
+  } catch {
+    // ignore
+  }
   return (
-    cleanUrl.endsWith('.mp4') ||
-    cleanUrl.endsWith('.webm') ||
-    cleanUrl.endsWith('.mov') ||
-    cleanUrl.startsWith('data:video/')
+    decodedClean.endsWith('.mp4') ||
+    decodedClean.endsWith('.webm') ||
+    decodedClean.endsWith('.mov') ||
+    decodedClean.endsWith('.m4v') ||
+    decodedClean.startsWith('data:video/') ||
+    decodedClean.startsWith('blob:')
   );
 }
 

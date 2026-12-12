@@ -8,6 +8,7 @@ import {
   getValidStoredInvite,
   getValidStoredReferral,
   isDirectVideoFile,
+  isImageMarketingCategory,
   saveFirstValidInvite,
   saveFirstValidReferral,
   shouldRecordDedupedClick,
@@ -99,4 +100,30 @@ test('Media format helpers preserve authentic PNG/JPG/MP4 extensions', () => {
     buildDownloadFilename('بطاقة', 'guide-card', '/assets/aistudio/MKT-05_53f8bb82.png'),
     'guide-card.png',
   );
+  assert.equal(
+    getFileExtensionFromUrl(
+      'https://firebasestorage.googleapis.com/v0/b/gen-lang.firebasestorage.app/o/marketing-videos%2Fpromo_reel.mp4?alt=media&token=abc',
+    ),
+    'mp4',
+  );
+  assert.equal(
+    isDirectVideoFile(
+      'https://firebasestorage.googleapis.com/v0/b/gen-lang.firebasestorage.app/o/marketing-videos%2Fpromo_reel.mp4?alt=media&token=abc',
+    ),
+    true,
+  );
+  assert.equal(
+    isDirectVideoFile('/assets/aistudio/laser_beauty_ad_rose_v4_1a6434a9.mp4'),
+    true,
+  );
 });
+
+test('Unified image category helper groups all image subcategories while keeping videos and text separate', () => {
+  for (const cat of ['image', 'product', 'lifestyle', 'stories', 'posts', 'howto']) {
+    assert.equal(isImageMarketingCategory(cat), true);
+  }
+  for (const cat of ['videos', 'captions', 'replies']) {
+    assert.equal(isImageMarketingCategory(cat), false);
+  }
+});
+

@@ -465,6 +465,16 @@ export function AdminOrdersPage() {
                     {editingSource ? 'إغلاق التعديل' : 'تصحيح مصدر الطلب'}
                   </button>
                 </div>
+                {(activeModalOrder.isManualOrder || activeModalOrder.sourceType === 'manual_partner') && (
+                  <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-lilac-soft px-2.5 py-0.5 text-[0.7rem] font-semibold text-orchid-deep ring-1 ring-lilac/70">
+                    طلب يدوي (أدخلته الشريكة:{' '}
+                    {activeModalOrder.createdByName ||
+                      (activeModalOrder.partnerId
+                        ? partnerNamesById.get(activeModalOrder.partnerId) ?? 'شريكة مبيعات'
+                        : 'شريكة مبيعات')}
+                    )
+                  </div>
+                )}
                 <p className="mt-1 text-[0.8rem] font-semibold text-plum">
                   {activeModalOrder.partnerId
                     ? partnerNamesById.get(activeModalOrder.partnerId) ?? 'شريكة مبيعات'
@@ -478,6 +488,26 @@ export function AdminOrdersPage() {
                   <p className="mt-1 text-[0.68rem] text-mist">
                     آخر تحديث حالة بواسطة: <span className="ltr-inline">{activeModalOrder.lastStatusBy}</span>
                   </p>
+                )}
+                {activeModalOrder.statusHistory && activeModalOrder.statusHistory.length > 0 && (
+                  <div className="mt-2 rounded-lg border border-sand bg-white/80 p-2">
+                    <p className="mb-1 text-[0.68rem] font-semibold text-plum">سجل التغييرات ({activeModalOrder.statusHistory.length})</p>
+                    <ul className="space-y-1">
+                      {activeModalOrder.statusHistory.map((entry, idx) => (
+                        <li
+                          key={`${entry.status}-${entry.at}-${idx}`}
+                          className="flex items-start justify-between gap-2 text-[0.68rem] text-mist"
+                        >
+                          <span>
+                            <b className="text-plum">{ORDER_STATUS_META[entry.status]?.label ?? entry.status}</b>
+                            {entry.by ? ` · ${entry.by}` : ''}
+                            {entry.note ? ` — ${entry.note}` : ''}
+                          </span>
+                          <span className="shrink-0">{formatArabicDate(entry.at)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 )}
                 {activeModalOrder.sourceCorrectionReason && (
                   <div className="mt-2 rounded-lg border border-lilac/60 bg-white/80 p-2 text-[0.7rem] text-plum">

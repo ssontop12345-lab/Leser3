@@ -1,0 +1,29 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isVerifiedSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isPrimaryAdmin() {
+      return isVerifiedSignedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'u8t5u7i9@gmail.com';
+    }
+
+    match /marketing-videos/{fileName} {
+      allow read: if isVerifiedSignedIn();
+      allow create, update: if isPrimaryAdmin()
+        && fileName.size() <= 160
+        && request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= 25 * 1024 * 1024
+        && request.resource.contentType.matches('video/.*');
+      allow delete: if isPrimaryAdmin();
+    }
+  }
+}

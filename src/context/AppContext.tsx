@@ -33,6 +33,7 @@ import {
 import {
   auth,
   db,
+  deleteStorageObjectByPath,
   googleProvider,
   handleFirestoreError,
   isPrimaryAdminUser,
@@ -52,10 +53,12 @@ import type {
   AppNotification,
   AuditLog,
   LedgerEntry,
+  ManualOrderInput,
   MarketingAsset,
   NewOrderInput,
   Order,
   OrderStatus,
+  OrderStatusHistoryEntry,
   PartnerProgramSettings,
   PartnerPublic,
   PartnerStatus,
@@ -78,6 +81,7 @@ import {
   canClaimRewardTier,
   normalizeDateValue,
   normalizeIraqiPhone,
+  validateManualOrderInput,
   validateMasterCardInput,
 } from '../utils/calculations';
 import {
@@ -169,6 +173,7 @@ interface AppContextValue {
   registerInviteVisit: (partnerUid: string) => Promise<void>;
   registerAdminInviteVisit: () => Promise<void>;
   submitOrder: (input: NewOrderInput) => Promise<SubmittedOrderSummary | null>;
+  submitManualOrder: (input: ManualOrderInput) => Promise<SubmittedOrderSummary | null>;
   getStoredOrderSummary: (orderId: string) => SubmittedOrderSummary | null;
   // Partner financial & reward actions
   requestMasterCardPayout: (input: {
@@ -214,6 +219,7 @@ interface AppContextValue {
   ) => Promise<boolean>;
   deleteMarketingAsset: (assetId: string) => Promise<boolean>;
   seedDefaultMarketingAssets: () => Promise<boolean>;
+  syncPromoVideosToLibrary: () => Promise<boolean>;
   // UI helpers
   toasts: ToastMessage[];
   toast: (text: string, kind?: ToastKind) => void;
@@ -276,6 +282,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const nextToastSeq = useRef(1);
+  const manualOrderLockRef = useRef(false);
 
   const toast = useCallback((text: string, kind: ToastKind = 'ok') => {
     const id = nextToastSeq.current++;
@@ -333,9 +340,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return unsub;
   }, []);
 
-  // Marketing assets listener (active for guests/partners, all for admin)
+  const hasPartnerAccount = Boolean(partnerAccount);
+
+  // Marketing assets listener (strictly restricted to verified registered partners and admin)
   useEffect(() => {
-    if (!authReady) return;
+    if (!authReady || !firebaseUser?.uid || (!isAdmin && !hasPartnerAccount)) {
+      setMarketingAssets([]);
+      return;
+    }
     const path = 'marketingAssets';
     const q = isAdmin
       ? query(collection(db, path), limit(150))
@@ -352,7 +364,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       (error) => handleFirestoreError(error, OperationType.LIST, path),
     );
     return unsub;
-  }, [authReady, isAdmin]);
+  }, [authReady, firebaseUser?.uid, isAdmin, hasPartnerAccount]);
 
   // Partner program settings & personal partner doc listener
   useEffect(() => {
@@ -411,7 +423,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // Partner-scoped live data (orders, teamOrders, L1 team, ledger, payouts, rewardRequests, notifications)
   useEffect(() => {
     const uid = firebaseUser?.uid;
-    if (!authReady || !uid || !partnerAccount) {
+    if (!authReady || !uid || !hasPartnerAccount) {
       setPartnerOrders([]);
       setTeamOrders([]);
       setTeamMembers([]);
@@ -524,7 +536,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       unsubRewards();
       unsubNotifs();
     };
-  }, [authReady, firebaseUser?.uid, partnerAccount]);
+  }, [authReady, firebaseUser?.uid, hasPartnerAccount]);
 
   // Admin-scoped live data & first-time settings bootstrap
   useEffect(() => {
@@ -1169,12 +1181,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         unitPrice: pricing.unitPrice,
         shippingFee: pricing.shippingFee,
         totalAmount: pricing.totalAmount,
-        status: 'new',
+        status: 'new' as const,
         sourceType,
         sourceLabel,
         sourceCode,
         partnerId,
         inviterUid,
+        isManualOrder: false,
+        createdByUid: null,
+        createdByName: null,
+        statusHistory: [
+          {
+            status: 'new' as const,
+            at: new Date().toISOString(),
+            by: 'المتجر الإلكتروني',
+            note: null,
+          },
+        ],
         commissionSettled: false,
         settledPersonalAmount: 0,
         settledTeamAmount: 0,
@@ -1211,6 +1234,115 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
     },
     [publicSettings, toast],
+  );
+
+  const submitManualOrder = useCallback(
+    async (input: ManualOrderInput): Promise<SubmittedOrderSummary | null> => {
+      if (manualOrderLockRef.current) {
+        toast('دا نسجّل الطلب حالياً، لحظة واحدة.', 'info');
+        return null;
+      }
+      if (!firebaseUser || !partnerAccount) {
+        toast('لازم تدخلين بحساب شريكة المبيعات أولاً.', 'warn');
+        return null;
+      }
+      if (partnerAccount.status !== 'active') {
+        toast('حسابج موقوف مؤقتاً من الإدارة، ما تكدرين تضيفين طلب يدوي حالياً.', 'warn');
+        return null;
+      }
+      if (!publicSettings.productAvailable) {
+        toast('الجهاز غير متوفر للطلب حالياً.', 'warn');
+        return null;
+      }
+
+      const check = validateManualOrderInput(input);
+      if (!check.valid) {
+        const firstErr = Object.values(check.errors)[0];
+        toast(firstErr ?? 'تأكدي من صحة بيانات الطلب.', 'warn');
+        return null;
+      }
+
+      manualOrderLockRef.current = true;
+      try {
+        const pubSnap = await getDoc(doc(db, 'partnerPublic', firebaseUser.uid));
+        if (!pubSnap.exists() || (pubSnap.data() as PartnerPublic).status !== 'active') {
+          toast('حساب الشريكة غير نشط حالياً.', 'warn');
+          return null;
+        }
+        const pubData = pubSnap.data() as PartnerPublic;
+        const safeInviterUid = pubData.referredByUid ?? null;
+
+        const qty = Math.max(1, Math.min(5, Math.round(input.qty)));
+        const pricing = calcOrderTotalAmount(qty, input.gov.trim(), publicSettings);
+        const orderId = makeId('ord');
+        const orderCode = `LB-${Math.floor(100000 + Math.random() * 900000)}`;
+        const nowIso = new Date().toISOString();
+
+        const initialHistory: OrderStatusHistoryEntry[] = [
+          {
+            status: 'new',
+            at: nowIso,
+            by: partnerAccount.displayName,
+            note: 'طلب يدوي مسجّل من حساب الشريكة',
+          },
+        ];
+
+        const payload = {
+          orderCode,
+          customerName: input.customerName.trim(),
+          customerPhone: check.normalizedPhone,
+          altPhone: check.normalizedAltPhone || null,
+          gov: input.gov.trim(),
+          area: input.area.trim(),
+          landmark: input.landmark.trim(),
+          note: input.note?.trim() || null,
+          qty,
+          unitPrice: pricing.unitPrice,
+          shippingFee: pricing.shippingFee,
+          totalAmount: pricing.totalAmount,
+          status: 'new' as const,
+          sourceType: 'manual_partner' as const,
+          sourceLabel: partnerAccount.displayName,
+          sourceCode: partnerAccount.code,
+          partnerId: firebaseUser.uid,
+          inviterUid: safeInviterUid,
+          isManualOrder: true,
+          createdByUid: firebaseUser.uid,
+          createdByName: partnerAccount.displayName,
+          statusHistory: initialHistory,
+          commissionSettled: false,
+          settledPersonalAmount: 0,
+          settledTeamAmount: 0,
+          pointsAwarded: 0,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        };
+
+        await setDoc(doc(db, 'orders', orderId), payload);
+        toast(`اتسجّل الطلب اليدوي (${orderCode}) وظهر فوراً عند الإدارة.`);
+
+        return {
+          id: orderId,
+          orderCode,
+          customerName: payload.customerName,
+          customerPhone: payload.customerPhone,
+          gov: payload.gov,
+          area: payload.area,
+          landmark: payload.landmark,
+          qty: payload.qty,
+          unitPrice: payload.unitPrice,
+          shippingFee: payload.shippingFee,
+          totalAmount: payload.totalAmount,
+          deliveryDays: publicSettings.deliveryDays,
+          createdAtIso: nowIso,
+        };
+      } catch (err) {
+        handleFirestoreError(err, OperationType.CREATE, 'orders/manual');
+      } finally {
+        manualOrderLockRef.current = false;
+      }
+    },
+    [firebaseUser, partnerAccount, publicSettings, toast],
   );
 
   const getStoredOrderSummary = useCallback((orderId: string): SubmittedOrderSummary | null => {
@@ -1405,9 +1537,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           const partnerSnap = partnerRef ? await tx.get(partnerRef) : null;
           const inviterSnap = inviterRef ? await tx.get(inviterRef) : null;
 
+          const prevHistory = Array.isArray(order.statusHistory) ? order.statusHistory : [];
+          const nextHistoryEntry: OrderStatusHistoryEntry = {
+            status,
+            at: new Date().toISOString(),
+            by: auth.currentUser?.email ?? 'admin',
+            note: adminNote?.trim() || null,
+          };
+          const nextHistory = [...prevHistory, nextHistoryEntry].slice(-25);
+
           const orderPatch: Record<string, unknown> = {
             status,
             lastStatusBy: auth.currentUser?.email ?? 'admin',
+            statusHistory: nextHistory,
             updatedAt: serverTimestamp(),
           };
           if (adminNote !== undefined) {
@@ -2180,8 +2322,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const deleteMarketingAsset = useCallback(
     async (assetId: string): Promise<boolean> => {
       if (!isAdmin) return false;
+      const target = marketingAssets.find((a) => a.id === assetId);
       try {
         await deleteDoc(doc(db, 'marketingAssets', assetId));
+        if (target?.storagePath) {
+          void deleteStorageObjectByPath(target.storagePath);
+        }
         await setDoc(
           doc(db, 'auditLogs', makeId('aud')),
           writeAudit('delete_marketing_asset', 'marketingAsset', assetId, `حذف المادة التسويقية ${assetId}`),
@@ -2192,7 +2338,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         handleFirestoreError(err, OperationType.DELETE, `marketingAssets/${assetId}`);
       }
     },
-    [isAdmin, toast, writeAudit],
+    [isAdmin, marketingAssets, toast, writeAudit],
   );
 
   const seedDefaultMarketingAssets = useCallback(async (): Promise<boolean> => {
@@ -2214,6 +2360,35 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       handleFirestoreError(err, OperationType.WRITE, 'marketingAssets');
     }
   }, [isAdmin, toast]);
+
+  const syncPromoVideosToLibrary = useCallback(async (): Promise<boolean> => {
+    if (!isAdmin) return false;
+    try {
+      const videoItems = DEFAULT_MARKETING_ASSETS.filter(
+        (item) => item.category === 'video' && item.videoUrl,
+      );
+      const existingUrls = new Set(marketingAssets.map((a) => a.videoUrl).filter(Boolean));
+      const missing = videoItems.filter((item) => !existingUrls.has(item.videoUrl));
+      if (missing.length === 0) {
+        toast('كل الفيديوهات الترويجية الأربعة موجودة بالفعل بالمكتبة.', 'info');
+        return true;
+      }
+      const batch = writeBatch(db);
+      missing.forEach((item, idx) => {
+        const ref = doc(db, 'marketingAssets', `promo_video_${idx + 1}_${Date.now().toString(36)}`);
+        batch.set(ref, {
+          ...item,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      });
+      await batch.commit();
+      toast(`انضاف ${missing.length} فيديوهات ترويجية لمكتبة التسويق.`);
+      return true;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, 'marketingAssets');
+    }
+  }, [isAdmin, marketingAssets, toast]);
 
   const value = useMemo<AppContextValue>(
     () => ({
@@ -2259,6 +2434,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       registerInviteVisit,
       registerAdminInviteVisit,
       submitOrder,
+      submitManualOrder,
       getStoredOrderSummary,
       requestMasterCardPayout,
       correctPayoutCardDetails,
@@ -2275,6 +2451,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       saveMarketingAsset,
       deleteMarketingAsset,
       seedDefaultMarketingAssets,
+      syncPromoVideosToLibrary,
       toasts,
       toast,
     }),
@@ -2321,6 +2498,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       registerInviteVisit,
       registerAdminInviteVisit,
       submitOrder,
+      submitManualOrder,
       getStoredOrderSummary,
       requestMasterCardPayout,
       correctPayoutCardDetails,
@@ -2337,6 +2515,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       saveMarketingAsset,
       deleteMarketingAsset,
       seedDefaultMarketingAssets,
+      syncPromoVideosToLibrary,
       toasts,
       toast,
     ],

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { MessageCircle, Phone } from 'lucide-react';
+import { MessageCircle, PackagePlus, Phone } from 'lucide-react';
 import { ORDER_STATUS_META, ORDER_STATUSES } from '../../data/seed';
 import { useApp } from '../../context/AppContext';
 import type { Order } from '../../types';
@@ -11,6 +11,7 @@ import {
   isDeliveredOrder,
 } from '../../utils/calculations';
 import {
+  Button,
   Card,
   CopyButton,
   Icon,
@@ -21,6 +22,7 @@ import {
   SourceBadge,
   StatusBadge,
 } from '../../components/ui/Primitives';
+import { ManualOrderModal } from '../../components/ManualOrderModal';
 import { OrdersTable } from '../../components/OrdersTable';
 
 const TRACK_STEPS = ORDER_STATUSES.slice(0, 6);
@@ -36,6 +38,7 @@ export function PartnerOrdersPage() {
     partnerSettings,
   } = useApp();
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
+  const [manualOrderOpen, setManualOrderOpen] = useState(false);
 
   const stats = useMemo(() => {
     if (!partnerAccount) return null;
@@ -101,6 +104,15 @@ export function PartnerOrdersPage() {
         overline="الطلبات والمبيعات"
         title={`طلباتي المباشرة (${formatNumber(partnerOrders.length)})`}
         desc={`منها ${formatNumber(stats.cancelledOrReturnedCount)} طلب ملغي أو مرتجع بدون عمولة.`}
+        action={
+          <Button
+            size="md"
+            onClick={() => setManualOrderOpen(true)}
+            icon={<PackagePlus className="size-4" />}
+          >
+            إضافة طلب يدوي
+          </Button>
+        }
       />
 
       <Card>
@@ -252,6 +264,26 @@ export function PartnerOrdersPage() {
                 </ol>
               )}
 
+              {selectedOrder.statusHistory && selectedOrder.statusHistory.length > 0 && (
+                <div className="mt-3 rounded-xl border border-sand bg-white/75 p-3">
+                  <p className="mb-1.5 text-[0.72rem] font-semibold text-plum">سجل التغييرات والحالة</p>
+                  <ul className="space-y-1.5">
+                    {selectedOrder.statusHistory.map((entry, idx) => (
+                      <li
+                        key={`${entry.status}-${entry.at}-${idx}`}
+                        className="flex items-start justify-between gap-2 text-[0.7rem] text-mist"
+                      >
+                        <span className="font-semibold text-plum">
+                          {ORDER_STATUS_META[entry.status]?.label ?? entry.status}
+                          {entry.note ? ` — ${entry.note}` : ''}
+                        </span>
+                        <span className="shrink-0">{formatArabicDate(entry.at)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
               <p className="mt-3 rounded-lg border border-dashed border-sand-deep bg-white/60 p-2.5 text-[0.72rem] leading-relaxed text-mist">
                 التأكيد الهاتفي والشحن والتحصيل تديره الإدارة مباشرة، والعمولة تنزل لرصيدج فور
                 التسليم والتحصيل.
@@ -260,6 +292,8 @@ export function PartnerOrdersPage() {
           </div>
         )}
       </Modal>
+
+      <ManualOrderModal open={manualOrderOpen} onClose={() => setManualOrderOpen(false)} />
     </div>
   );
 }

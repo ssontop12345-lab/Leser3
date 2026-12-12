@@ -93,6 +93,53 @@ export function isValidFullName(name: string): boolean {
   return trimmed.length >= 4 && trimmed.split(/\s+/).length >= 2;
 }
 
+export function validateManualOrderInput(input: {
+  customerName: string;
+  customerPhone: string;
+  altPhone?: string;
+  gov: string;
+  area: string;
+  landmark: string;
+  qty: number;
+}): {
+  valid: boolean;
+  errors: Partial<Record<'customerName' | 'customerPhone' | 'altPhone' | 'gov' | 'area' | 'landmark' | 'qty', string>>;
+  normalizedPhone: string;
+  normalizedAltPhone: string | null;
+} {
+  const errors: Partial<Record<'customerName' | 'customerPhone' | 'altPhone' | 'gov' | 'area' | 'landmark' | 'qty', string>> = {};
+  if (!isValidFullName(input.customerName)) {
+    errors.customerName = 'اكتبي الاسم الكامل للزبونة (اسمين على الأقل).';
+  }
+  const normalizedPhone = normalizeIraqiPhone(input.customerPhone);
+  if (!isValidIraqiPhone(normalizedPhone)) {
+    errors.customerPhone = 'رقم الهاتف العراقي لازم يبدأ بـ 07 ويتكون من ١١ رقم.';
+  }
+  const rawAlt = (input.altPhone ?? '').trim();
+  const normalizedAltPhone = rawAlt ? normalizeIraqiPhone(rawAlt) : null;
+  if (normalizedAltPhone && !isValidIraqiPhone(normalizedAltPhone)) {
+    errors.altPhone = 'الرقم البديل لازم يبدأ بـ 07 ويتكون من ١١ رقم.';
+  }
+  if (!input.gov.trim()) {
+    errors.gov = 'اختاري المحافظة.';
+  }
+  if (input.area.trim().length < 2) {
+    errors.area = 'اكتبي المنطقة أو القضاء.';
+  }
+  if (input.landmark.trim().length < 3) {
+    errors.landmark = 'اكتبي أقرب نقطة دالة واضحة حتى يوصل المندوب بسهولة.';
+  }
+  if (!Number.isInteger(input.qty) || input.qty < 1 || input.qty > 5) {
+    errors.qty = 'الكمية المسموحة من ١ إلى ٥ أجهزة.';
+  }
+  return {
+    valid: Object.keys(errors).length === 0,
+    errors,
+    normalizedPhone,
+    normalizedAltPhone,
+  };
+}
+
 export function calcShippingForGov(
   gov: string,
   settings: Pick<PublicSettings, 'shippingBaghdad' | 'shippingProvinces'>,

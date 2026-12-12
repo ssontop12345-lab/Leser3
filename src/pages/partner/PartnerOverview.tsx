@@ -1,6 +1,6 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Share2, Store } from 'lucide-react';
+import { ArrowLeft, Layers, PackagePlus, Share2, Store } from 'lucide-react';
 import { CHART_COLORS, ORDER_SOURCES } from '../../data/seed';
 import { useApp } from '../../context/AppContext';
 import {
@@ -25,6 +25,8 @@ import {
   StatusBadge,
 } from '../../components/ui/Primitives';
 import { DonutChart } from '../../components/charts/Charts';
+import { ManualOrderModal } from '../../components/ManualOrderModal';
+import { PartnerStartHereSection } from '../../components/PartnerStartHereSection';
 
 export function PartnerOverview() {
   const {
@@ -37,6 +39,7 @@ export function PartnerOverview() {
     partnerSettings,
     toast,
   } = useApp();
+  const [manualOrderOpen, setManualOrderOpen] = useState(false);
 
   const stats = useMemo(() => {
     if (!partnerAccount) return null;
@@ -111,16 +114,27 @@ export function PartnerOverview() {
                 التوصيل.
               </p>
               <div className="mt-4 flex flex-wrap gap-2">
-                <Link to="/partner/orders" className="btn btn-primary px-4 py-2 text-[0.8rem]">
-                  <Icon name="packageCheck" className="size-4" />
-                  متابعة طلباتي
+                <button
+                  type="button"
+                  onClick={() => setManualOrderOpen(true)}
+                  className="btn btn-primary px-4 py-2 text-[0.8rem]"
+                >
+                  <PackagePlus className="size-4" />
+                  إضافة طلب يدوي
+                </button>
+                <Link
+                  to="/partner/marketing"
+                  className="btn bg-white/15 px-4 py-2 text-[0.8rem] text-cream hover:bg-white/25"
+                >
+                  <Layers className="size-4" />
+                  مكتبة التسويق
                 </Link>
                 <Link
-                  to="/partner/growth"
+                  to="/partner/orders"
                   className="btn bg-white/10 px-4 py-2 text-[0.8rem] text-cream hover:bg-white/20"
                 >
-                  <Icon name="trending" className="size-4" />
-                  مركز نمو فريقي
+                  <Icon name="packageCheck" className="size-4" />
+                  طلباتي
                 </Link>
                 <button
                   type="button"
@@ -144,6 +158,8 @@ export function PartnerOverview() {
           </div>
         </Card>
       </Reveal>
+
+      <PartnerStartHereSection onOpenManualOrder={() => setManualOrderOpen(true)} />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <KpiCard
@@ -382,6 +398,8 @@ export function PartnerOverview() {
           </Card>
         </Reveal>
       </div>
+
+      <ManualOrderModal open={manualOrderOpen} onClose={() => setManualOrderOpen(false)} />
     </div>
   );
 }

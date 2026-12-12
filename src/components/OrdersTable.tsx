@@ -162,8 +162,13 @@ export function OrdersTable({
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <p className="flex items-center gap-1.5 truncate text-[0.86rem] font-semibold text-plum">
+                        <p className="flex flex-wrap items-center gap-1.5 truncate text-[0.86rem] font-semibold text-plum">
                           {order.customerName}
+                          {(order.isManualOrder || order.sourceType === 'manual_partner') && (
+                            <span className="chip bg-lilac-soft px-2 py-0.5 text-[0.65rem] font-semibold text-orchid-deep ring-1 ring-lilac/70">
+                              طلب يدوي
+                            </span>
+                          )}
                           {dupeCount > 1 && (
                             <span className="chip bg-[#fef3c7] px-2 py-0.5 text-[0.65rem] text-[#92400e]">
                               <AlertTriangle className="size-3" />
@@ -286,8 +291,13 @@ export function OrdersTable({
                         {order.orderCode}
                       </td>
                       <td className="px-2 py-3 font-semibold text-plum">
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <span>{order.customerName}</span>
+                          {(order.isManualOrder || order.sourceType === 'manual_partner') && (
+                            <span className="chip bg-lilac-soft px-1.5 py-0.5 text-[0.64rem] font-semibold text-orchid-deep ring-1 ring-lilac/70">
+                              طلب يدوي
+                            </span>
+                          )}
                           {dupeCount > 1 && (
                             <span
                               title="رقم متكرر في أكثر من طلب"

@@ -32,6 +32,16 @@ service cloud.firestore {
         && request.auth.token.email.lower() == 'u8t5u7i9@gmail.com';
     }
 
+    function isRegisteredPartner() {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/salesPartners/$(request.auth.uid));
+    }
+
+    function isActiveRegisteredPartner() {
+      return isRegisteredPartner()
+        && get(/databases/$(database)/documents/salesPartners/$(request.auth.uid)).data.status == 'active';
+    }
+
     function isValidAdminDoc(data) {
       return data.keys().hasAll(['uid', 'email', 'role', 'createdAt'])
         && data.keys().hasOnly(['uid', 'email', 'role', 'createdAt'])
@@ -106,6 +116,16 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidOrderHistoryEntry(entry) {
+      return entry is map
+        && entry.keys().hasAll(['status', 'at', 'by'])
+        && entry.keys().hasOnly(['status', 'at', 'by', 'note'])
+        && isValidOrderStatus(entry.status)
+        && entry.at is string && entry.at.size() >= 8 && entry.at.size() <= 64
+        && entry.by is string && entry.by.size() >= 1 && entry.by.size() <= 160
+        && (!entry.keys().hasAny(['note']) || entry.note == null || (entry.note is string && entry.note.size() <= 400));
+    }
+
     function isValidOrder(data) {
       return data.keys().hasAll([
           'orderCode', 'customerName', 'customerPhone', 'gov', 'area', 'landmark',
@@ -118,6 +138,7 @@ service cloud.firestore {
           'orderCode', 'customerName', 'customerPhone', 'altPhone', 'gov', 'area', 'landmark',
           'note', 'qty', 'unitPrice', 'shippingFee', 'totalAmount', 'status',
           'sourceType', 'sourceLabel', 'sourceCode', 'partnerId', 'inviterUid',
+          'isManualOrder', 'createdByUid', 'createdByName', 'statusHistory',
           'duplicatePhoneFlag', 'duplicateCount', 'adminNote',
           'sourceCorrectedAt', 'sourceCorrectedBy', 'sourceCorrectionReason', 'lastStatusBy',
           'commissionSettled', 'settledPersonalAmount', 'settledTeamAmount', 'pointsAwarded',
@@ -131,16 +152,25 @@ service cloud.firestore {
         && data.area is string && data.area.size() >= 1 && data.area.size() <= 100
         && data.landmark is string && data.landmark.size() >= 3 && data.landmark.size() <= 240
         && (!data.keys().hasAny(['note']) || data.note == null || (data.note is string && data.note.size() <= 400))
-        && data.qty is number && data.qty >= 1 && data.qty <= 5
+        && data.qty is int && data.qty >= 1 && data.qty <= 5
         && data.unitPrice is number && data.unitPrice > 0 && data.unitPrice <= 10000000
         && data.shippingFee is number && data.shippingFee >= 0 && data.shippingFee <= 1000000
-        && data.totalAmount is number && data.totalAmount > 0
+        && data.totalAmount is number && data.totalAmount == (data.unitPrice * data.qty) + data.shippingFee
         && isValidOrderStatus(data.status)
         && data.sourceType is string && data.sourceType.size() >= 2 && data.sourceType.size() <= 40
         && data.sourceLabel is string && data.sourceLabel.size() >= 1 && data.sourceLabel.size() <= 160
         && data.sourceCode is string && data.sourceCode.size() >= 1 && data.sourceCode.size() <= 60
         && (!data.keys().hasAny(['partnerId']) || data.partnerId == null || isValidId(data.partnerId))
         && (!data.keys().hasAny(['inviterUid']) || data.inviterUid == null || isValidId(data.inviterUid))
+        && (!data.keys().hasAny(['isManualOrder']) || data.isManualOrder is bool)
+        && (!data.keys().hasAny(['createdByUid']) || data.createdByUid == null || isValidId(data.createdByUid))
+        && (!data.keys().hasAny(['createdByName']) || data.createdByName == null || (data.createdByName is string && data.createdByName.size() <= 120))
+        && (!data.keys().hasAny(['statusHistory']) || (
+          data.statusHistory is list &&
+          data.statusHistory.size() >= 1 &&
+          data.statusHistory.size() <= 25 &&
+          isValidOrderHistoryEntry(data.statusHistory[0])
+        ))
         && (!data.keys().hasAny(['duplicatePhoneFlag']) || data.duplicatePhoneFlag is bool)
         && (!data.keys().hasAny(['duplicateCount']) || (data.duplicateCount is number && data.duplicateCount >= 0))
         && (!data.keys().hasAny(['adminNote']) || data.adminNote == null || (data.adminNote is string && data.adminNote.size() <= 500))
@@ -226,16 +256,21 @@ service cloud.firestore {
     function isValidMarketingAsset(data) {
       return data.keys().hasAll(['title', 'category', 'active', 'sortOrder', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
-          'title', 'category', 'subTag', 'body', 'mediaUrl', 'videoUrl',
+          'title', 'description', 'category', 'subTag', 'body', 'mediaUrl', 'videoUrl',
+          'storagePath', 'storageSizeBytes', 'mimeType',
           'fileName', 'fileFormat', 'fileSizeLabel', 'dimensions',
           'ratio', 'bgFrom', 'bgTo', 'active', 'featured', 'sortOrder', 'createdAt', 'updatedAt'
         ])
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
-        && data.category in ['product', 'lifestyle', 'stories', 'posts', 'copy', 'howto', 'reply', 'video']
+        && (!data.keys().hasAny(['description']) || data.description == null || (data.description is string && data.description.size() <= 400))
+        && data.category in ['image', 'product', 'lifestyle', 'stories', 'posts', 'copy', 'howto', 'reply', 'video']
         && (!data.keys().hasAny(['subTag']) || data.subTag == null || (data.subTag is string && data.subTag.size() <= 60))
         && (!data.keys().hasAny(['body']) || data.body == null || (data.body is string && data.body.size() <= 2000))
         && (!data.keys().hasAny(['mediaUrl']) || data.mediaUrl == null || (data.mediaUrl is string && data.mediaUrl.size() <= 300000))
-        && (!data.keys().hasAny(['videoUrl']) || data.videoUrl == null || (data.videoUrl is string && data.videoUrl.size() <= 1000))
+        && (!data.keys().hasAny(['videoUrl']) || data.videoUrl == null || (data.videoUrl is string && data.videoUrl.size() <= 2000))
+        && (!data.keys().hasAny(['storagePath']) || data.storagePath == null || (data.storagePath is string && data.storagePath.size() <= 300))
+        && (!data.keys().hasAny(['storageSizeBytes']) || data.storageSizeBytes == null || (data.storageSizeBytes is number && data.storageSizeBytes >= 0 && data.storageSizeBytes <= 26214400))
+        && (!data.keys().hasAny(['mimeType']) || data.mimeType == null || (data.mimeType is string && data.mimeType.size() <= 80))
         && (!data.keys().hasAny(['fileName']) || data.fileName == null || (data.fileName is string && data.fileName.size() <= 160))
         && (!data.keys().hasAny(['fileFormat']) || data.fileFormat == null || (data.fileFormat is string && data.fileFormat.size() <= 24))
         && (!data.keys().hasAny(['fileSizeLabel']) || data.fileSizeLabel == null || (data.fileSizeLabel is string && data.fileSizeLabel.size() <= 40))
@@ -421,15 +456,47 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && (
-          (!incoming().keys().hasAny(['partnerId']) || incoming().partnerId == null)
-            ? (!incoming().keys().hasAny(['inviterUid']) || incoming().inviterUid == null)
-            : (
-                exists(/databases/$(database)/documents/partnerPublic/$(incoming().partnerId)) &&
-                get(/databases/$(database)/documents/partnerPublic/$(incoming().partnerId)).data.status == 'active' &&
+          !exists(/databases/$(database)/documents/systemSettings/public) ||
+          (
+            incoming().unitPrice == get(/databases/$(database)/documents/systemSettings/public).data.price &&
+            (
+              incoming().gov == 'بغداد'
+                ? incoming().shippingFee == get(/databases/$(database)/documents/systemSettings/public).data.shippingBaghdad
+                : incoming().shippingFee == get(/databases/$(database)/documents/systemSettings/public).data.shippingProvinces
+            )
+          )
+        )
+        && (
+          (incoming().sourceType == 'manual_partner' || (incoming().keys().hasAny(['isManualOrder']) && incoming().isManualOrder == true))
+            ? (
+                isActiveRegisteredPartner() &&
+                incoming().sourceType == 'manual_partner' &&
+                incoming().isManualOrder == true &&
+                incoming().partnerId == request.auth.uid &&
+                incoming().createdByUid == request.auth.uid &&
+                exists(/databases/$(database)/documents/partnerPublic/$(request.auth.uid)) &&
+                get(/databases/$(database)/documents/partnerPublic/$(request.auth.uid)).data.status == 'active' &&
                 (
                   !incoming().keys().hasAny(['inviterUid']) ||
                   incoming().inviterUid == null ||
-                  incoming().inviterUid == get(/databases/$(database)/documents/partnerPublic/$(incoming().partnerId)).data.referredByUid
+                  incoming().inviterUid == get(/databases/$(database)/documents/partnerPublic/$(request.auth.uid)).data.referredByUid
+                )
+              )
+            : (
+                (!incoming().keys().hasAny(['isManualOrder']) || incoming().isManualOrder == false) &&
+                (!incoming().keys().hasAny(['createdByUid']) || incoming().createdByUid == null) &&
+                (
+                  (!incoming().keys().hasAny(['partnerId']) || incoming().partnerId == null)
+                    ? (!incoming().keys().hasAny(['inviterUid']) || incoming().inviterUid == null)
+                    : (
+                        exists(/databases/$(database)/documents/partnerPublic/$(incoming().partnerId)) &&
+                        get(/databases/$(database)/documents/partnerPublic/$(incoming().partnerId)).data.status == 'active' &&
+                        (
+                          !incoming().keys().hasAny(['inviterUid']) ||
+                          incoming().inviterUid == null ||
+                          incoming().inviterUid == get(/databases/$(database)/documents/partnerPublic/$(incoming().partnerId)).data.referredByUid
+                        )
+                      )
                 )
               )
         );
@@ -517,8 +584,8 @@ service cloud.firestore {
     }
 
     match /marketingAssets/{assetId} {
-      allow get: if isValidId(assetId) && (isAdmin() || existing().active == true);
-      allow list: if isAdmin() || resource.data.active == true;
+      allow get: if isValidId(assetId) && (isAdmin() || (isRegisteredPartner() && existing().active == true));
+      allow list: if isAdmin() || (isRegisteredPartner() && resource.data.active == true);
       allow create: if isValidId(assetId) && isAdmin() && isValidMarketingAsset(incoming())
         && incoming().createdAt == request.time && incoming().updatedAt == request.time;
       allow update: if isValidId(assetId) && isAdmin() && isValidMarketingAsset(incoming())

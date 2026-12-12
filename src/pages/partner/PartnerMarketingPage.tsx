@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { DEFAULT_MARKETING_ASSETS } from '../../data/seed';
 import { useApp } from '../../context/AppContext';
+import { isImageMarketingCategory } from '../../utils/attribution';
 import { formatCurrency, formatNumber } from '../../utils/calculations';
 import { Card, CopyButton, Icon, Reveal, SectionHeading } from '../../components/ui/Primitives';
 import { MarketingKitBrowser } from '../../components/MarketingKitBrowser';
@@ -12,9 +13,7 @@ export function PartnerMarketingPage() {
     const activeRemote = marketingAssets.filter((a) => a.active);
     const active = activeRemote.length > 0 ? activeRemote : DEFAULT_MARKETING_ASSETS;
     return {
-      images: active.filter((a) =>
-        ['product', 'lifestyle', 'stories', 'posts', 'howto'].includes(a.category),
-      ).length,
+      images: active.filter((a) => isImageMarketingCategory(a.category)).length,
       copy: active.filter((a) => a.category === 'copy').length,
       reply: active.filter((a) => a.category === 'reply').length,
       video: active.filter((a) => a.category === 'video').length,
@@ -34,11 +33,9 @@ export function PartnerMarketingPage() {
           <div className="grid gap-4 p-5 lg:grid-cols-[1.05fr_0.95fr]">
             <div>
               <p className="mark text-[0.66rem] text-orchid">مكتبة التسويق</p>
-              <h1 className="mt-2 text-[1.65rem] leading-tight">صور ونصوص وردود جاهزة للنشر</h1>
+              <h1 className="mt-2 text-[1.65rem] leading-tight">صور وفيديوهات ونصوص جاهزة للنشر</h1>
               <p className="mt-2 max-w-prose text-[0.84rem] leading-relaxed text-mist">
-                كل المواد المرفوعة من الإدارة تلكيها هنا جاهزة للنسخ والمشاركة: صور الجهاز، صور
-                الاستخدام، بوستات وستوريات مكتوبة باللهجة العراقية، ردود سريعة على استفسارات
-                الزبونات، وفيديوهات إذا متوفرة.
+                كل المواد المرفوعة من الإدارة تلكيها هنا جاهزة للتحميل والمشاركة: قسم موحّد للصور، قسم مستقل للفيديوهات، نصوص جاهزة باللهجة العراقية، وردود سريعة على استفسارات الزبونات.
               </p>
 
               <div className="mt-4 rounded-xl border border-dashed border-lilac bg-lilac-soft/40 p-3">
@@ -64,8 +61,13 @@ export function PartnerMarketingPage() {
               {[
                 {
                   icon: 'camera',
-                  t: `${formatNumber(counts.images)} صور وستوريات`,
-                  d: 'صور الجهاز ولايف ستايل ومنشورات',
+                  t: `${formatNumber(counts.images)} صورة موحّدة`,
+                  d: 'صور الجهاز والعلبة والاستخدام والستوريات',
+                },
+                {
+                  icon: 'video',
+                  t: `${formatNumber(counts.video)} فيديوهات`,
+                  d: 'معاينة، تنزيل، نسخ النص، ومشاركة',
                 },
                 {
                   icon: 'layers',
@@ -76,11 +78,6 @@ export function PartnerMarketingPage() {
                   icon: 'message',
                   t: `${formatNumber(counts.reply)} ردود سريعة`,
                   d: 'للتعليقات والرسائل الخاصة',
-                },
-                {
-                  icon: 'video',
-                  t: `${formatNumber(counts.video)} سكربتات وفيديو`,
-                  d: 'أفكار ريلز ومقاطع تعريفية',
                 },
               ].map((stat) => (
                 <div key={stat.t} className="rounded-xl border border-sand bg-white/70 p-3">

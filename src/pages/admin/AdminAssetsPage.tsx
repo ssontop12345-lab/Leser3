@@ -1,7 +1,27 @@
-import { useState } from 'react';
-import { ArrowDown, ArrowUp, Eye, EyeOff, Pencil, Plus, Sparkles, Star, Trash2, Upload } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Eye,
+  EyeOff,
+  Film,
+  Image as ImageIcon,
+  Pencil,
+  Plus,
+  Sparkles,
+  Star,
+  Trash2,
+  Upload,
+  XCircle,
+} from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { MARKETING_VIDEOS } from '../../data/assets';
+import {
+  MAX_VIDEO_UPLOAD_BYTES,
+  startMarketingVideoUpload,
+} from '../../lib/firebase';
 import type { MarketingAsset, MarketingCategory } from '../../types';
+import { isDirectVideoFile, isImageMarketingCategory } from '../../utils/attribution';
 import { MarketingKitBrowser } from '../../components/MarketingKitBrowser';
 import {
   Button,
@@ -9,10 +29,13 @@ import {
   cn,
   EmptyState,
   Field,
+  FilterTabs,
   Icon,
   Input,
   Modal,
+  ProgressBar,
   Reveal,
+  SearchInput,
   SectionHeading,
   Select,
   Textarea,
@@ -26,16 +49,20 @@ const PRODUCT_IMAGE_SLOTS = [
   { slot: '/assets/aistudio/screen_f81d6b21.jpeg', usedBy: 'العلبة الرسمية مع الدليل والمحوّل', status: 'مرفوعة حقيقية' },
 ];
 
-const CATEGORY_OPTIONS: Array<{ value: MarketingCategory; label: string }> = [
-  { value: 'product', label: 'صور الجهاز' },
-  { value: 'lifestyle', label: 'صور استخدام' },
-  { value: 'stories', label: 'تصاميم ستوري' },
-  { value: 'posts', label: 'بوستات جاهزة' },
-  { value: 'howto', label: 'طريقة الاستخدام' },
+const ADMIN_CATEGORY_OPTIONS: Array<{ value: MarketingCategory; label: string }> = [
+  { value: 'image', label: 'الصور (قسم موحّد)' },
+  { value: 'video', label: 'الفيديوهات' },
   { value: 'copy', label: 'نصوص جاهزة' },
   { value: 'reply', label: 'ردود سريعة' },
-  { value: 'video', label: 'فيديو وسكربتات' },
 ];
+
+function getCategoryDisplayLabel(cat: MarketingCategory): string {
+  if (isImageMarketingCategory(cat)) return 'الصور';
+  if (cat === 'video') return 'الفيديوهات';
+  if (cat === 'copy') return 'نصوص جاهزة';
+  if (cat === 'reply') return 'ردود سريعة';
+  return cat;
+}
 
 function formatBytesLabel(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '';
@@ -116,17 +143,25 @@ export function AdminAssetsPage() {
     saveMarketingAsset,
     deleteMarketingAsset,
     seedDefaultMarketingAssets,
+    syncPromoVideosToLibrary,
     toast,
   } = useApp();
+
+  const [listFilter, setListFilter] = useState<'all' | 'images' | 'video' | 'copy' | 'reply'>('all');
+  const [listSearch, setListSearch] = useState('');
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [title, setTitle] = useState('');
-  const [category, setCategory] = useState<MarketingCategory>('product');
+  const [description, setDescription] = useState('');
+  const [category, setCategory] = useState<MarketingCategory>('image');
   const [subTag, setSubTag] = useState('');
   const [body, setBody] = useState('');
   const [mediaUrl, setMediaUrl] = useState('');
   const [videoUrl, setVideoUrl] = useState('');
+  const [storagePath, setStoragePath] = useState<string | null>(null);
+  const [storageSizeBytes, setStorageSizeBytes] = useState<number | null>(null);
+  const [mimeType, setMimeType] = useState<string | null>(null);
   const [fileName, setFileName] = useState('');
   const [fileFormat, setFileFormat] = useState('');
   const [fileSizeLabel, setFileSizeLabel] = useState('');
@@ -136,14 +171,45 @@ export function AdminAssetsPage() {
   const [featured, setFeatured] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const openNew = () => {
+  // Video device upload & local preview state
+  const [localVideoPreviewUrl, setLocalVideoPreviewUrl] = useState<string | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<number>(0);
+  const [uploadingVideo, setUploadingVideo] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const activeUploadCancelRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (localVideoPreviewUrl) {
+        URL.revokeObjectURL(localVideoPreviewUrl);
+      }
+    };
+  }, [localVideoPreviewUrl]);
+
+  const resetLocalVideoPreview = () => {
+    if (localVideoPreviewUrl) {
+      URL.revokeObjectURL(localVideoPreviewUrl);
+    }
+    setLocalVideoPreviewUrl(null);
+    setUploadProgress(0);
+    setUploadingVideo(false);
+    setUploadError(null);
+    activeUploadCancelRef.current = null;
+  };
+
+  const openNew = (presetCategory: MarketingCategory = 'image') => {
+    resetLocalVideoPreview();
     setEditingId(null);
     setTitle('');
-    setCategory('copy');
+    setDescription('');
+    setCategory(presetCategory);
     setSubTag('');
     setBody('');
     setMediaUrl('');
     setVideoUrl('');
+    setStoragePath(null);
+    setStorageSizeBytes(null);
+    setMimeType(null);
     setFileName('');
     setFileFormat('');
     setFileSizeLabel('');
@@ -155,13 +221,18 @@ export function AdminAssetsPage() {
   };
 
   const openEdit = (asset: MarketingAsset) => {
+    resetLocalVideoPreview();
     setEditingId(asset.id);
     setTitle(asset.title);
-    setCategory(asset.category);
+    setDescription(asset.description ?? '');
+    setCategory(isImageMarketingCategory(asset.category) ? 'image' : asset.category);
     setSubTag(asset.subTag ?? '');
     setBody(asset.body ?? '');
     setMediaUrl(asset.mediaUrl ?? '');
     setVideoUrl(asset.videoUrl ?? '');
+    setStoragePath(asset.storagePath ?? null);
+    setStorageSizeBytes(asset.storageSizeBytes ?? null);
+    setMimeType(asset.mimeType ?? null);
     setFileName(asset.fileName ?? '');
     setFileFormat(asset.fileFormat ?? '');
     setFileSizeLabel(asset.fileSizeLabel ?? '');
@@ -172,9 +243,71 @@ export function AdminAssetsPage() {
     setModalOpen(true);
   };
 
+  const handleCloseModal = () => {
+    if (uploadingVideo) {
+      activeUploadCancelRef.current?.();
+    }
+    resetLocalVideoPreview();
+    setModalOpen(false);
+  };
+
+  const handleVideoFileSelected = async (file: File) => {
+    setUploadError(null);
+    if (localVideoPreviewUrl) {
+      URL.revokeObjectURL(localVideoPreviewUrl);
+    }
+    const previewUrl = URL.createObjectURL(file);
+    setLocalVideoPreviewUrl(previewUrl);
+    if (!title.trim()) {
+      setTitle(file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' '));
+    }
+
+    if (file.size > MAX_VIDEO_UPLOAD_BYTES) {
+      setUploadError(
+        `حجم الفيديو (${formatBytesLabel(file.size)}) يتجاوز الحد الأقصى 25 MB لحماية الخطة المجانية بدون رسوم.`,
+      );
+      return;
+    }
+
+    setUploadingVideo(true);
+    setUploadProgress(2);
+    const upload = startMarketingVideoUpload(file, (pct) => {
+      setUploadProgress(pct);
+    });
+    activeUploadCancelRef.current = upload.cancel;
+
+    try {
+      const result = await upload.promise;
+      setVideoUrl(result.downloadUrl);
+      setStoragePath(result.storagePath);
+      setStorageSizeBytes(result.storageSizeBytes);
+      setMimeType(result.mimeType);
+      setFileName(result.fileName);
+      setFileFormat(result.fileFormat);
+      setFileSizeLabel(result.fileSizeLabel);
+      setUploadProgress(100);
+      toast('اكتمل رفع الفيديو — عاينيه واضغطي حفظ لنشره للشريكات.');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'تعذّر رفع الفيديو.';
+      setUploadError(message);
+      toast(message, 'warn');
+    } finally {
+      setUploadingVideo(false);
+      activeUploadCancelRef.current = null;
+    }
+  };
+
   const handleSave = async () => {
+    if (uploadingVideo) {
+      toast('انتظري اكتمال رفع الفيديو قبل الحفظ.', 'info');
+      return;
+    }
     if (!title.trim()) {
       toast('اكتبي عنوان المادة التسويقية أولاً.', 'warn');
+      return;
+    }
+    if (category === 'video' && !videoUrl.trim() && !body.trim()) {
+      toast('ارفعي فيديو أو أضيفي رابط فيديو أو نص السكربت.', 'warn');
       return;
     }
     setSaving(true);
@@ -182,16 +315,20 @@ export function AdminAssetsPage() {
       const ok = await saveMarketingAsset(
         {
           title: title.trim(),
+          description: description.trim() || null,
           category,
           subTag: subTag.trim() || null,
           body: body.trim() || null,
           mediaUrl: mediaUrl.trim() || null,
           videoUrl: videoUrl.trim() || null,
+          storagePath: storagePath || null,
+          storageSizeBytes: storageSizeBytes ?? null,
+          mimeType: mimeType || null,
           fileName: fileName.trim() || null,
           fileFormat: fileFormat.trim() || null,
           fileSizeLabel: fileSizeLabel.trim() || null,
           dimensions: dimensions.trim() || null,
-          ratio: null,
+          ratio: category === 'video' ? '9:16' : null,
           bgFrom: '#3b2c4c',
           bgTo: '#7b5ea7',
           active,
@@ -200,7 +337,10 @@ export function AdminAssetsPage() {
         },
         editingId ?? undefined,
       );
-      if (ok) setModalOpen(false);
+      if (ok) {
+        resetLocalVideoPreview();
+        setModalOpen(false);
+      }
     } finally {
       setSaving(false);
     }
@@ -220,12 +360,33 @@ export function AdminAssetsPage() {
     );
   };
 
+  const missingPromoVideosCount = useMemo(() => {
+    const existing = new Set(marketingAssets.map((a) => a.videoUrl).filter(Boolean));
+    return MARKETING_VIDEOS.filter((v) => !existing.has(v.src)).length;
+  }, [marketingAssets]);
+
+  const filteredList = useMemo(() => {
+    const cleanQ = listSearch.trim().toLowerCase();
+    return marketingAssets.filter((asset) => {
+      if (listFilter === 'images' && !isImageMarketingCategory(asset.category)) return false;
+      if (listFilter === 'video' && asset.category !== 'video') return false;
+      if (listFilter === 'copy' && asset.category !== 'copy') return false;
+      if (listFilter === 'reply' && asset.category !== 'reply') return false;
+      if (!cleanQ) return true;
+      return `${asset.title} ${asset.description ?? ''} ${asset.body ?? ''} ${asset.subTag ?? ''}`
+        .toLowerCase()
+        .includes(cleanQ);
+    });
+  }, [marketingAssets, listFilter, listSearch]);
+
+  const previewVideoSrc = localVideoPreviewUrl || (isDirectVideoFile(videoUrl) ? videoUrl : null);
+
   return (
     <div className="space-y-5">
       <SectionHeading
         overline="إدارة مكتبة التسويق"
-        title="المواد التسويقية وصور الجهاز"
-        desc="ضيفي وعدّلي صور ونصوص وردود وفيديوهات التسويق مباشرة في قاعدة البيانات حتى تظهر فوراً لكل شريكات المبيعات."
+        title="الصور والفيديوهات والنصوص التسويقية"
+        desc="رفعي الفيديوهات والصور والنصوص التسويقية هنا لتظهر فوراً في حساب الشريكات فقط (محمية من غير المسجلات)."
         action={
           <div className="flex flex-wrap gap-2">
             {marketingAssets.length === 0 && (
@@ -237,7 +398,19 @@ export function AdminAssetsPage() {
                 إضافة الحزمة التسويقية الأساسية
               </Button>
             )}
-            <Button onClick={openNew} icon={<Plus className="size-4" />}>
+            {marketingAssets.length > 0 && missingPromoVideosCount > 0 && (
+              <Button
+                variant="soft"
+                onClick={() => void syncPromoVideosToLibrary()}
+                icon={<Film className="size-4" />}
+              >
+                إضافة الفيديوهات الترويجية ({missingPromoVideosCount})
+              </Button>
+            )}
+            <Button variant="ghost" onClick={() => openNew('video')} icon={<Film className="size-4" />}>
+              رفع فيديو جديد
+            </Button>
+            <Button onClick={() => openNew('image')} icon={<Plus className="size-4" />}>
               إضافة مادة جديدة
             </Button>
           </div>
@@ -246,24 +419,69 @@ export function AdminAssetsPage() {
 
       <Reveal>
         <Card>
-          <SectionHeading
-            overline="المواد المنشورة"
-            title={`قائمة المواد (${marketingAssets.length})`}
+          <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <SectionHeading
+              overline="المواد المنشورة"
+              title={`قائمة المواد (${filteredList.length})`}
+              className="mb-0"
+            />
+            <div className="sm:w-64">
+              <SearchInput
+                value={listSearch}
+                onChange={setListSearch}
+                placeholder="ابحثي بعنوان المادة..."
+              />
+            </div>
+          </div>
+
+          <FilterTabs
             className="mb-3"
+            value={listFilter}
+            onChange={(val) => setListFilter(val as typeof listFilter)}
+            options={[
+              { value: 'all', label: 'الكل', count: marketingAssets.length },
+              {
+                value: 'images',
+                label: 'الصور',
+                count: marketingAssets.filter((a) => isImageMarketingCategory(a.category)).length,
+              },
+              {
+                value: 'video',
+                label: 'الفيديوهات',
+                count: marketingAssets.filter((a) => a.category === 'video').length,
+              },
+              {
+                value: 'copy',
+                label: 'نصوص جاهزة',
+                count: marketingAssets.filter((a) => a.category === 'copy').length,
+              },
+              {
+                value: 'reply',
+                label: 'ردود سريعة',
+                count: marketingAssets.filter((a) => a.category === 'reply').length,
+              },
+            ]}
           />
-          {marketingAssets.length === 0 ? (
+
+          {filteredList.length === 0 ? (
             <EmptyState
-              text="ماكو مواد بمكتبة التسويق بعد — اضغطي «إضافة الحزمة التسويقية الأساسية» أو ضيفي مادة جديدة."
+              text="ماكو مواد بهالتصنيف بعد — اضغطي «إضافة الحزمة التسويقية الأساسية» أو «رفع فيديو جديد»."
               icon="layers"
             />
           ) : (
             <div className="space-y-2">
-              {marketingAssets.map((asset) => (
+              {filteredList.map((asset) => (
                 <div
                   key={asset.id}
                   className="flex flex-wrap items-center gap-3 rounded-xl border border-sand bg-white/80 p-3"
                 >
-                  {asset.mediaUrl ? (
+                  {asset.videoUrl && isDirectVideoFile(asset.videoUrl) ? (
+                    <video
+                      src={asset.videoUrl}
+                      preload="metadata"
+                      className="size-12 shrink-0 rounded-lg bg-black object-cover"
+                    />
+                  ) : asset.mediaUrl ? (
                     <img
                       src={asset.mediaUrl}
                       alt={asset.title}
@@ -271,7 +489,7 @@ export function AdminAssetsPage() {
                     />
                   ) : (
                     <span className="grid size-12 shrink-0 place-items-center rounded-lg bg-lilac-soft text-orchid-deep">
-                      <Icon name="layers" className="size-5" />
+                      <Icon name={asset.category === 'video' ? 'video' : 'layers'} className="size-5" />
                     </span>
                   )}
 
@@ -286,9 +504,10 @@ export function AdminAssetsPage() {
                       )}
                     </div>
                     <p className="mt-0.5 text-[0.72rem] text-mist">
-                      {CATEGORY_OPTIONS.find((c) => c.value === asset.category)?.label}
+                      {getCategoryDisplayLabel(asset.category)}
                       {asset.subTag && ` · ${asset.subTag}`}
                       {asset.fileFormat && ` · ${asset.fileFormat}`}
+                      {asset.fileSizeLabel && ` · ${asset.fileSizeLabel}`}
                       {asset.dimensions && ` (${asset.dimensions})`}
                       {` · ترتيب ${asset.sortOrder}`}
                     </p>
@@ -375,8 +594,8 @@ export function AdminAssetsPage() {
         <Card>
           <SectionHeading
             overline="أماكن صور الجهاز"
-            title="ملفات الصور بالمشروع للاستبدال لاحقاً"
-            desc="من ترفعين صور الجهاز الحقيقية استبدلي الملفات التالية بنفس الأسماء حتى تحافظ على نفس الأبعاد والمواقع."
+            title="ملفات الصور بالمشروع"
+            desc="الصور الرسمية للجهاز مرفوعة ضمن المشروع وتظهر بالمتجر ومكتبة الشريكات."
             className="mb-3"
           />
           <div className="space-y-1">
@@ -407,25 +626,18 @@ export function AdminAssetsPage() {
 
       <Modal
         open={modalOpen}
-        onClose={() => setModalOpen(false)}
+        onClose={handleCloseModal}
+        wide
         title={editingId ? 'تعديل مادة تسويقية' : 'إضافة مادة تسويقية جديدة'}
       >
         <div className="space-y-3">
-          <Field label="العنوان" required>
-            <Input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="مثال: بوست ستوري تعريفي للجهاز"
-            />
-          </Field>
-
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="القسم" required>
               <Select
                 value={category}
                 onChange={(e) => setCategory(e.target.value as MarketingCategory)}
               >
-                {CATEGORY_OPTIONS.map((opt) => (
+                {ADMIN_CATEGORY_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
                     {opt.label}
                   </option>
@@ -437,85 +649,179 @@ export function AdminAssetsPage() {
               <Input
                 value={subTag}
                 onChange={(e) => setSubTag(e.target.value)}
-                placeholder="إنستغرام / واتساب / رد سريع"
+                placeholder={category === 'video' ? 'ريلز / ستوري / تيك توك' : 'صورة جهاز / إنستغرام / رد سريع'}
               />
             </Field>
           </div>
 
-          <Field label="النص / الكابشن / الرد" hint="اختياري">
+          <Field label="العنوان" required>
+            <Input
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder={
+                category === 'video'
+                  ? 'مثال: فيديو عرض الجهاز والملحقات'
+                  : 'مثال: بوست ستوري تعريفي للجهاز'
+              }
+            />
+          </Field>
+
+          <Field label="وصف مختصر للمادة" hint="اختياري">
+            <Input
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="مثال: مناسب للنشر على ريلز إنستغرام وحالات واتساب"
+            />
+          </Field>
+
+          <Field label="النص التسويقي الجاهز للنشر" hint={category === 'copy' || category === 'reply' ? 'إلزامي' : 'اختياري'}>
             <Textarea
               value={body}
               onChange={(e) => setBody(e.target.value)}
-              placeholder="اكتبي النص الجاهز باللهجة العراقية..."
+              placeholder="اكتبي النص الجاهز باللهجة العراقية لتنسخه الشريكة ويا الفيديو أو الصورة..."
             />
           </Field>
 
-          <Field label="رابط الصورة أو رفع من الجهاز" hint="اختياري">
-            <div className="space-y-2">
-              <Input
-                value={mediaUrl}
-                onChange={(e) => setMediaUrl(e.target.value)}
-                placeholder="https://... أو ارفعي صورة مباشرة"
-                className="ltr-inline text-right"
-              />
-              <label className="btn btn-ghost inline-flex cursor-pointer px-3 py-1.5 text-xs">
-                <Upload className="size-3.5" />
-                رفع صورة (أقل من ٢٢٠ KB بدون تغيير)
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={async (e) => {
-                    const file = e.target.files?.[0];
-                    if (!file) return;
-                    try {
-                      const prepared = await prepareImageUpload(file);
-                      setMediaUrl(prepared.dataUrl);
-                      setFileName(prepared.fileName);
-                      setFileFormat(prepared.fileFormat);
-                      setFileSizeLabel(prepared.fileSizeLabel);
-                      setDimensions(prepared.dimensions);
-                      toast(
-                        prepared.compressedForFirestore
-                          ? `الصورة أكبر من ٢٢٠ KB فتم ضغطها (${prepared.fileFormat} · ${prepared.dimensions}) لتناسب حد التخزين، أو حطّي رابط مباشر للجودة الخام.`
-                          : `تجهّزت الصورة بأصلها (${prepared.fileFormat} · ${prepared.dimensions}).`,
-                      );
-                    } catch {
-                      toast('ما قدرنا نقرا الصورة، جرّبي غيرها أو حطّي رابط مباشر.', 'warn');
-                    }
-                  }}
+          {category === 'video' && (
+            <div className="space-y-3 rounded-xl border border-lilac bg-lilac-soft/25 p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-sm font-semibold text-plum">رفع ملف فيديو من الجهاز مباشرة</p>
+                  <p className="text-[0.7rem] text-mist">
+                    يدعم MP4 / MOV / WEBM — الحد الأقصى 25 MB لتجنّب تكاليف التخزين الزائدة.
+                  </p>
+                </div>
+                <label className="btn btn-primary inline-flex cursor-pointer px-4 py-2 text-xs">
+                  <Upload className="size-4" />
+                  {videoUrl ? 'استبدال ملف الفيديو' : 'اختيار فيديو من الجهاز'}
+                  <input
+                    type="file"
+                    accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm"
+                    className="hidden"
+                    disabled={uploadingVideo}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (file) void handleVideoFileSelected(file);
+                    }}
+                  />
+                </label>
+              </div>
+
+              {uploadingVideo && (
+                <div className="space-y-1.5 rounded-xl border border-sand bg-white/90 p-3">
+                  <div className="flex items-center justify-between text-xs font-semibold text-plum">
+                    <span>دا ينرفع الفيديو... ({uploadProgress}%)</span>
+                    <button
+                      type="button"
+                      onClick={() => activeUploadCancelRef.current?.()}
+                      className="inline-flex cursor-pointer items-center gap-1 text-[#a84a5f] hover:underline"
+                    >
+                      <XCircle className="size-3.5" />
+                      إلغاء الرفع
+                    </button>
+                  </div>
+                  <ProgressBar value={uploadProgress} tone="orchid" height={8} />
+                </div>
+              )}
+
+              {uploadError && (
+                <div className="rounded-xl border border-[#eaa9b7] bg-[#fbe4e9] p-3 text-xs leading-relaxed text-[#8d3c50]">
+                  <p className="font-semibold">تنبيه حالة الرفع:</p>
+                  <p className="mt-0.5">{uploadError}</p>
+                </div>
+              )}
+
+              {previewVideoSrc && (
+                <div className="space-y-1.5">
+                  <p className="text-[0.72rem] font-semibold text-orchid-deep">
+                    معاينة الفيديو قبل النشر:
+                  </p>
+                  <video
+                    src={previewVideoSrc}
+                    controls
+                    playsInline
+                    preload="metadata"
+                    className="max-h-60 w-full rounded-xl bg-black"
+                  />
+                </div>
+              )}
+
+              <Field label="أو رابط فيديو مباشر (MP4 / Firebase Storage)" hint="اختياري">
+                <Input
+                  value={videoUrl}
+                  onChange={(e) => setVideoUrl(e.target.value)}
+                  placeholder="https://... أو /assets/aistudio/..."
+                  className="ltr-inline text-right"
                 />
-              </label>
-              <p className="text-[0.68rem] leading-relaxed text-mist">
-                الصور أقل من ٢٢٠ KB تنحفظ بصيغتها الأصلية تماماً. للملفات الأكبر أو الفيديوهات الكبيرة، يفضل رابط مباشر (PNG / JPG / MP4) لأن قاعدة البيانات تحدّ حجم المستند المباشر.
-              </p>
+              </Field>
             </div>
-          </Field>
+          )}
 
-          <Field label="رابط فيديو مباشر أو خارجي (MP4 أو رابط)" hint="اختياري لقسم الفيديو">
-            <Input
-              value={videoUrl}
-              onChange={(e) => setVideoUrl(e.target.value)}
-              placeholder="https://... (mp4 أو رابط)"
-              className="ltr-inline text-right"
-            />
-          </Field>
+          {isImageMarketingCategory(category) && (
+            <Field label="رابط الصورة أو رفع من الجهاز" hint="اختياري">
+              <div className="space-y-2">
+                {mediaUrl && (
+                  <img
+                    src={mediaUrl}
+                    alt="معاينة الصورة"
+                    className="max-h-48 w-full rounded-xl border border-sand bg-white object-contain p-1"
+                  />
+                )}
+                <Input
+                  value={mediaUrl}
+                  onChange={(e) => setMediaUrl(e.target.value)}
+                  placeholder="https://... أو ارفعي صورة مباشرة"
+                  className="ltr-inline text-right"
+                />
+                <label className="btn btn-ghost inline-flex cursor-pointer px-3 py-1.5 text-xs">
+                  <ImageIcon className="size-3.5" />
+                  رفع صورة (أقل من ٢٢٠ KB بدون تغيير)
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!file) return;
+                      try {
+                        const prepared = await prepareImageUpload(file);
+                        setMediaUrl(prepared.dataUrl);
+                        setFileName(prepared.fileName);
+                        setFileFormat(prepared.fileFormat);
+                        setFileSizeLabel(prepared.fileSizeLabel);
+                        setDimensions(prepared.dimensions);
+                        toast(
+                          prepared.compressedForFirestore
+                            ? `الصورة أكبر من ٢٢٠ KB فتم ضغطها (${prepared.fileFormat} · ${prepared.dimensions}) لتناسب حد التخزين، أو حطّي رابط مباشر للجودة الخام.`
+                            : `تجهّزت الصورة بأصلها (${prepared.fileFormat} · ${prepared.dimensions}).`,
+                        );
+                      } catch {
+                        toast('ما قدرنا نقرا الصورة، جرّبي غيرها أو حطّي رابط مباشر.', 'warn');
+                      }
+                    }}
+                  />
+                </label>
+              </div>
+            </Field>
+          )}
 
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="اسم الملف للتنزيل" hint="اختياري">
               <Input
                 value={fileName}
                 onChange={(e) => setFileName(e.target.value)}
-                placeholder="ipl-story-01.png"
+                placeholder={category === 'video' ? 'laser-beauty-promo.mp4' : 'ipl-image-01.png'}
                 className="ltr-inline text-right"
               />
             </Field>
-            <Field label="الصيغة والأبعاد" hint="تتعبّى تلقائياً">
+            <Field label="الصيغة والحجم" hint="تتعبّى تلقائياً">
               <div className="grid grid-cols-3 gap-1.5">
                 <Input
                   value={fileFormat}
                   onChange={(e) => setFileFormat(e.target.value)}
-                  placeholder="PNG"
+                  placeholder={category === 'video' ? 'MP4' : 'PNG'}
                   className="ltr-inline text-center"
                 />
                 <Input
@@ -527,7 +833,7 @@ export function AdminAssetsPage() {
                 <Input
                   value={fileSizeLabel}
                   onChange={(e) => setFileSizeLabel(e.target.value)}
-                  placeholder="240 KB"
+                  placeholder="5.3 MB"
                   className="ltr-inline text-center"
                 />
               </div>
@@ -565,10 +871,10 @@ export function AdminAssetsPage() {
           </div>
 
           <div className="flex gap-2 pt-2">
-            <Button block disabled={saving} onClick={() => void handleSave()}>
-              {saving ? 'دا نحفظ...' : 'حفظ المادة'}
+            <Button block disabled={saving || uploadingVideo} onClick={() => void handleSave()}>
+              {saving ? 'دا نحفظ...' : uploadingVideo ? 'دا يكتمل الرفع...' : 'حفظ ونشر المادة'}
             </Button>
-            <Button variant="ghost" onClick={() => setModalOpen(false)}>
+            <Button variant="ghost" onClick={handleCloseModal}>
               إلغاء
             </Button>
           </div>

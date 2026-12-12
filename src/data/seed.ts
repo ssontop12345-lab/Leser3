@@ -1,4 +1,4 @@
-import { GUIDE_STORY_CARDS, PRODUCT_IMAGES } from './assets';
+import { GUIDE_STORY_CARDS, MARKETING_VIDEOS, PRODUCT_IMAGES } from './assets';
 import type { MarketingAsset } from '../types';
 export * from './defaults';
 
@@ -243,6 +243,25 @@ export const DEFAULT_MARKETING_ASSETS: Array<Omit<MarketingAsset, 'id' | 'create
     active: true,
     sortOrder: 24,
   },
+  ...MARKETING_VIDEOS.map((vid, idx) => ({
+    title: vid.title,
+    description: vid.description,
+    category: 'video' as const,
+    subTag: vid.subTag,
+    body: vid.body,
+    mediaUrl: null,
+    videoUrl: vid.src,
+    fileName: vid.fileName,
+    fileFormat: 'MP4',
+    fileSizeLabel: vid.fileSizeLabel,
+    mimeType: 'video/mp4',
+    ratio: '9:16',
+    bgFrom: '#241b2e',
+    bgTo: '#563d78',
+    active: true,
+    featured: idx === 0,
+    sortOrder: 25 + idx,
+  })),
   {
     title: 'فكرة فيديو ٣٠ ثانية — ريلز / تيك توك',
     category: 'video',
@@ -254,7 +273,8 @@ export const DEFAULT_MARKETING_ASSETS: Array<Omit<MarketingAsset, 'id' | 'create
     bgFrom: '#241b2e',
     bgTo: '#563d78',
     active: true,
-    sortOrder: 25,
+    sortOrder: 30,
   },
 ];
+
 
