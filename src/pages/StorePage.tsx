@@ -29,6 +29,12 @@ import {
   isValidIraqiPhone,
 } from '../utils/calculations';
 import {
+  createOrderAttemptTokens,
+  isUncertainOrderError,
+  mapOrderErrorToArabic,
+  type OrderAttemptTokens,
+} from '../utils/orderErrors';
+import {
   Button,
   Card,
   cn,
@@ -43,7 +49,7 @@ import {
 } from '../components/ui/Primitives';
 
 export function StorePage() {
-  const { publicSettings, captureStoreReferral, getActiveAttributionPartner, submitOrder } = useApp();
+  const { publicSettings, captureStoreReferral, getActiveAttributionPartner, submitOrder, toast } = useApp();
   const { ref } = useParams<{ ref?: string }>();
   const navigate = useNavigate();
 
@@ -205,9 +211,11 @@ export function StorePage() {
             partner={partner}
             onSubmit={async (payload) => {
               const summary = await submitOrder(payload);
-              if (summary) {
-                navigate(`/order/${summary.id}`, { state: { orderSummary: summary } });
+              if (!summary) {
+                throw new Error('تعذّر إرسال الطلب حالياً، يرجى المحاولة مرة أخرى.');
               }
+              toast(`تم استلام طلبج بنجاح (${summary.orderCode})`);
+              navigate(`/order/${summary.id}`, { state: { orderSummary: summary } });
             }}
           />
         </section>
@@ -831,7 +839,7 @@ function OrderFormSection({
   partner: PartnerPublic | null;
   onSubmit: (payload: NewOrderInput) => Promise<void>;
 }) {
-  const { publicSettings } = useApp();
+  const { publicSettings, toast } = useApp();
   const [form, setForm] = useState({
     customerName: '',
     customerPhone: '',
@@ -841,11 +849,15 @@ function OrderFormSection({
     note: '',
   });
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
+  const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const submitGuardRef = useRef(false);
+  const attemptRef = useRef<{ tokens: OrderAttemptTokens; hadUncertainError: boolean } | null>(null);
 
   const updateField = (key: keyof typeof form, value: string) => {
     setForm((prev) => ({ ...prev, [key]: value }));
     setErrors((prev) => ({ ...prev, [key]: undefined }));
+    if (submitError) setSubmitError('');
   };
 
   const validate = () => {
@@ -874,9 +886,20 @@ function OrderFormSection({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!publicSettings.productAvailable || submitting) return;
+    if (!publicSettings.productAvailable || submitting || submitGuardRef.current) return;
     if (!validate()) return;
+
+    const currentAttempt = attemptRef.current ?? {
+      tokens: createOrderAttemptTokens(),
+      hadUncertainError: false,
+    };
+    attemptRef.current = currentAttempt;
+    const prevUncertain = currentAttempt.hadUncertainError;
+
+    setSubmitError('');
     setSubmitting(true);
+    submitGuardRef.current = true;
+
     try {
       await onSubmit({
         customerName: form.customerName,
@@ -892,9 +915,26 @@ function OrderFormSection({
         sourceCode: partner ? partner.code : 'WEB-STORE',
         partnerId: partner ? partner.uid : null,
         inviterUid: partner?.referredByUid ?? null,
+        clientOrderId: currentAttempt.tokens.orderId,
+        clientOrderCode: currentAttempt.tokens.orderCode,
+        clientRequestId: currentAttempt.tokens.clientRequestId,
+        isRetry: prevUncertain,
       });
+      attemptRef.current = null;
+    } catch (err) {
+      const uncertain = isUncertainOrderError(err);
+      if (attemptRef.current) {
+        attemptRef.current.hadUncertainError = attemptRef.current.hadUncertainError || uncertain;
+      }
+      const friendlyMsg = mapOrderErrorToArabic(err, {
+        isManual: false,
+        retryAfterUncertainNetwork: prevUncertain,
+      });
+      setSubmitError(friendlyMsg);
+      toast(friendlyMsg, 'warn');
     } finally {
       setSubmitting(false);
+      submitGuardRef.current = false;
     }
   };
 
@@ -924,6 +964,7 @@ function OrderFormSection({
                   onChange={(e) => updateField('customerName', e.target.value)}
                   placeholder="مثال: نور الهدى عباس"
                   error={!!errors.customerName}
+                  disabled={submitting}
                 />
               </Field>
 
@@ -935,6 +976,7 @@ function OrderFormSection({
                   inputMode="tel"
                   className="ltr-inline text-right"
                   error={!!errors.customerPhone}
+                  disabled={submitting}
                 />
               </Field>
 
@@ -946,6 +988,7 @@ function OrderFormSection({
                   inputMode="tel"
                   className="ltr-inline text-right"
                   error={!!errors.altPhone}
+                  disabled={submitting}
                 />
               </Field>
 
@@ -958,6 +1001,7 @@ function OrderFormSection({
                     updateField('area', '');
                   }}
                   error={!!errors.gov}
+                  disabled={submitting}
                 >
                   <option value="">اختاري المحافظة</option>
                   {GOVERNORATES.map((gov) => (
@@ -974,7 +1018,7 @@ function OrderFormSection({
                   onChange={(e) => updateField('area', e.target.value)}
                   placeholder={selectedGov ? 'اكتبي منطقتج أو اختاري جوه' : 'اختاري المحافظة أولاً'}
                   error={!!errors.area}
-                  disabled={!selectedGov}
+                  disabled={!selectedGov || submitting}
                 />
               </Field>
 
@@ -984,6 +1028,7 @@ function OrderFormSection({
                     <button
                       key={area}
                       type="button"
+                      disabled={submitting}
                       onClick={() => updateField('area', area)}
                       className={cn(
                         'cursor-pointer rounded-full border px-2.5 py-1 text-[0.72rem] transition',
@@ -1010,6 +1055,7 @@ function OrderFormSection({
                   onChange={(e) => updateField('landmark', e.target.value)}
                   placeholder="مثال: قرب صيدلية النخيل، مقابل جامع..."
                   error={!!errors.landmark}
+                  disabled={submitting}
                 />
               </Field>
 
@@ -1018,9 +1064,20 @@ function OrderFormSection({
                   value={form.note}
                   onChange={(e) => updateField('note', e.target.value)}
                   placeholder="الوقت المناسب للاتصال أو أي تفاصيل تساعد المندوب..."
+                  disabled={submitting}
                 />
               </Field>
             </div>
+
+            {submitError && (
+              <div
+                role="alert"
+                className="mt-4 flex items-start gap-2.5 rounded-xl border border-[#eaa9b7] bg-[#fbe4e9] p-3 text-xs leading-relaxed text-[#8d3c50]"
+              >
+                <TriangleAlert className="mt-0.5 size-4 shrink-0" />
+                <span>{submitError}</span>
+              </div>
+            )}
 
             <div className="mt-4 flex flex-wrap items-center gap-3">
               <Button
@@ -1030,7 +1087,7 @@ function OrderFormSection({
                 icon={submitting ? undefined : <Icon name="send" className="size-5" />}
                 className="min-w-44"
               >
-                {submitting ? 'دا نسجّل طلبج...' : 'تأكيد وإرسال الطلب'}
+                {submitting ? 'جارٍ إرسال الطلب...' : 'تأكيد وإرسال الطلب'}
               </Button>
               <span className="text-[0.74rem] text-mist">
                 من ترسلين الطلب، يتصل بيج فريقنا يثبت العنوان قبل الشحن.

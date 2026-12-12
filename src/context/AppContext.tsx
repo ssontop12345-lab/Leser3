@@ -93,6 +93,14 @@ import {
   saveFirstValidReferral,
   shouldRecordDedupedClick,
 } from '../utils/attribution';
+import {
+  clampText,
+  createOrderAttemptTokens,
+  isUncertainOrderError,
+  isValidFirestoreIdFormat,
+  OrderOfflineError,
+  withOrderTimeout,
+} from '../utils/orderErrors';
 
 const ORDER_SUMMARY_PREFIX = 'lb3_order_summary_';
 const CHECKLIST_PREFIX = 'lb3_checklist_';
@@ -1127,13 +1135,52 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const submitOrder = useCallback(
     async (input: NewOrderInput): Promise<SubmittedOrderSummary | null> => {
-      if (!publicSettings.productAvailable) {
-        toast('الجهاز غير متوفر للطلب حالياً.', 'warn');
-        return null;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        throw new OrderOfflineError();
       }
-      const pricing = calcOrderTotalAmount(input.qty, input.gov, publicSettings);
-      const orderId = makeId('ord');
-      const orderCode = `LB-${Math.floor(100000 + Math.random() * 900000)}`;
+      let effectiveSettings = publicSettings;
+      try {
+        const settingsSnap = await withOrderTimeout(getDoc(doc(db, 'systemSettings', 'public')), 10000);
+        if (settingsSnap.exists()) {
+          const data = settingsSnap.data() as Partial<PublicSettings>;
+          effectiveSettings = {
+            ...DEFAULT_PUBLIC_SETTINGS,
+            ...data,
+            specs: {
+              ...DEFAULT_PUBLIC_SETTINGS.specs,
+              ...(data.specs ?? {}),
+            },
+            faqs:
+              Array.isArray(data.faqs) && data.faqs.length > 0
+                ? data.faqs
+                : DEFAULT_PUBLIC_SETTINGS.faqs,
+          };
+        }
+      } catch (err) {
+        if (isUncertainOrderError(err)) {
+          handleFirestoreError(err, OperationType.GET, 'systemSettings/public');
+        }
+      }
+
+      if (!effectiveSettings.productAvailable) {
+        throw new Error('الجهاز غير متوفر للطلب حالياً.');
+      }
+
+      const fallbackTokens = createOrderAttemptTokens();
+      const orderId =
+        input.clientOrderId && isValidFirestoreIdFormat(input.clientOrderId)
+          ? input.clientOrderId
+          : fallbackTokens.orderId;
+      const orderCode =
+        input.clientOrderCode && input.clientOrderCode.trim().length >= 4
+          ? clampText(input.clientOrderCode, 40)
+          : fallbackTokens.orderCode;
+      const clientRequestId =
+        input.clientRequestId && input.clientRequestId.trim().length >= 6
+          ? clampText(input.clientRequestId, 80)
+          : fallbackTokens.clientRequestId;
+
+      const pricing = calcOrderTotalAmount(input.qty, input.gov, effectiveSettings);
       const cleanPhone = normalizeIraqiPhone(input.customerPhone);
       const cleanAlt = input.altPhone ? normalizeIraqiPhone(input.altPhone) : null;
 
@@ -1145,7 +1192,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       if (partnerId) {
         try {
-          const pSnap = await getDoc(doc(db, 'partnerPublic', partnerId));
+          const pSnap = await withOrderTimeout(getDoc(doc(db, 'partnerPublic', partnerId)), 10000);
           if (pSnap.exists() && (pSnap.data() as PartnerPublic).status === 'active') {
             const pData = pSnap.data() as PartnerPublic;
             inviterUid = pData.referredByUid ?? null;
@@ -1157,7 +1204,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             sourceCode = 'DIRECT';
             clearStoredReferral();
           }
-        } catch {
+        } catch (err) {
+          if (isUncertainOrderError(err)) {
+            handleFirestoreError(err, OperationType.GET, `partnerPublic/${partnerId}`);
+          }
           partnerId = null;
           inviterUid = null;
           sourceType = 'website';
@@ -1168,23 +1218,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         inviterUid = null;
       }
 
+      const safeSourceLabel = clampText(sourceLabel || ORDER_SOURCES.website.label, 160) || ORDER_SOURCES.website.label;
+      const safeSourceCode = clampText(sourceCode || 'DIRECT', 60) || 'DIRECT';
+
       const payload = {
         orderCode,
-        customerName: input.customerName.trim(),
+        customerName: clampText(input.customerName, 120),
         customerPhone: cleanPhone,
         altPhone: cleanAlt || null,
-        gov: input.gov,
-        area: input.area.trim(),
-        landmark: input.landmark.trim(),
-        note: input.note?.trim() || null,
+        gov: clampText(input.gov, 60),
+        area: clampText(input.area, 100),
+        landmark: clampText(input.landmark, 240),
+        note: input.note?.trim() ? clampText(input.note, 400) : null,
         qty: Math.max(1, Math.min(5, Math.round(input.qty))),
         unitPrice: pricing.unitPrice,
         shippingFee: pricing.shippingFee,
         totalAmount: pricing.totalAmount,
         status: 'new' as const,
         sourceType,
-        sourceLabel,
-        sourceCode,
+        sourceLabel: safeSourceLabel,
+        sourceCode: safeSourceCode,
         partnerId,
         inviterUid,
         isManualOrder: false,
@@ -1202,12 +1255,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         settledPersonalAmount: 0,
         settledTeamAmount: 0,
         pointsAwarded: 0,
+        clientRequestId,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
 
       try {
-        await setDoc(doc(db, 'orders', orderId), payload);
+        await withOrderTimeout(setDoc(doc(db, 'orders', orderId), payload), 18000);
         const summary: SubmittedOrderSummary = {
           id: orderId,
           orderCode,
@@ -1220,7 +1274,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           unitPrice: payload.unitPrice,
           shippingFee: payload.shippingFee,
           totalAmount: payload.totalAmount,
-          deliveryDays: publicSettings.deliveryDays,
+          deliveryDays: effectiveSettings.deliveryDays,
           createdAtIso: new Date().toISOString(),
         };
         try {
@@ -1233,92 +1287,175 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         handleFirestoreError(err, OperationType.CREATE, `orders/${orderId}`);
       }
     },
-    [publicSettings, toast],
+    [publicSettings],
   );
 
   const submitManualOrder = useCallback(
     async (input: ManualOrderInput): Promise<SubmittedOrderSummary | null> => {
       if (manualOrderLockRef.current) {
-        toast('دا نسجّل الطلب حالياً، لحظة واحدة.', 'info');
-        return null;
+        throw new Error('دا نسجّل الطلب حالياً، لحظة واحدة.');
+      }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        throw new OrderOfflineError();
       }
       if (!firebaseUser || !partnerAccount) {
-        toast('لازم تدخلين بحساب شريكة المبيعات أولاً.', 'warn');
-        return null;
+        throw new Error('لازم تدخلين بحساب شريكة المبيعات أولاً.');
+      }
+      if (firebaseUser.emailVerified !== true) {
+        throw new Error('حساب Google غير موثق البريد الإلكتروني، سجّلي الخروج وأعيدي الدخول بحساب موثق.');
       }
       if (partnerAccount.status !== 'active') {
-        toast('حسابج موقوف مؤقتاً من الإدارة، ما تكدرين تضيفين طلب يدوي حالياً.', 'warn');
-        return null;
-      }
-      if (!publicSettings.productAvailable) {
-        toast('الجهاز غير متوفر للطلب حالياً.', 'warn');
-        return null;
+        throw new Error('حسابج موقوف مؤقتاً من الإدارة، ما تكدرين تضيفين طلب يدوي حالياً.');
       }
 
       const check = validateManualOrderInput(input);
       if (!check.valid) {
         const firstErr = Object.values(check.errors)[0];
-        toast(firstErr ?? 'تأكدي من صحة بيانات الطلب.', 'warn');
-        return null;
+        throw new Error(firstErr ?? 'تأكدي من صحة بيانات الطلب.');
       }
 
       manualOrderLockRef.current = true;
+      const fallbackTokens = createOrderAttemptTokens();
+      const orderId =
+        input.clientOrderId && isValidFirestoreIdFormat(input.clientOrderId)
+          ? input.clientOrderId
+          : fallbackTokens.orderId;
+      const orderCode =
+        input.clientOrderCode && input.clientOrderCode.trim().length >= 4
+          ? clampText(input.clientOrderCode, 40)
+          : fallbackTokens.orderCode;
+      const clientRequestId =
+        input.clientRequestId && input.clientRequestId.trim().length >= 6
+          ? clampText(input.clientRequestId, 80)
+          : fallbackTokens.clientRequestId;
+
       try {
-        const pubSnap = await getDoc(doc(db, 'partnerPublic', firebaseUser.uid));
-        if (!pubSnap.exists() || (pubSnap.data() as PartnerPublic).status !== 'active') {
-          toast('حساب الشريكة غير نشط حالياً.', 'warn');
-          return null;
+        let effectiveSettings = publicSettings;
+        try {
+          const settingsSnap = await withOrderTimeout(getDoc(doc(db, 'systemSettings', 'public')), 10000);
+          if (settingsSnap.exists()) {
+            const data = settingsSnap.data() as Partial<PublicSettings>;
+            effectiveSettings = {
+              ...DEFAULT_PUBLIC_SETTINGS,
+              ...data,
+              specs: {
+                ...DEFAULT_PUBLIC_SETTINGS.specs,
+                ...(data.specs ?? {}),
+              },
+              faqs:
+                Array.isArray(data.faqs) && data.faqs.length > 0
+                  ? data.faqs
+                  : DEFAULT_PUBLIC_SETTINGS.faqs,
+            };
+          }
+        } catch (err) {
+          if (isUncertainOrderError(err)) {
+            handleFirestoreError(err, OperationType.GET, 'systemSettings/public');
+          }
         }
-        const pubData = pubSnap.data() as PartnerPublic;
-        const safeInviterUid = pubData.referredByUid ?? null;
+
+        if (!effectiveSettings.productAvailable) {
+          throw new Error('الجهاز غير متوفر للطلب حالياً.');
+        }
+
+        // Idempotent retry check: if the previous uncertain attempt actually landed on the server, return it instead of duplicating
+        if (input.isRetry) {
+          try {
+            const existingOrderSnap = await withOrderTimeout(getDoc(doc(db, 'orders', orderId)), 8000);
+            if (existingOrderSnap.exists()) {
+              const existingOrder = existingOrderSnap.data() as Omit<Order, 'id'>;
+              const existingSummary: SubmittedOrderSummary = {
+                id: existingOrderSnap.id,
+                orderCode: existingOrder.orderCode,
+                customerName: existingOrder.customerName,
+                customerPhone: existingOrder.customerPhone,
+                gov: existingOrder.gov,
+                area: existingOrder.area,
+                landmark: existingOrder.landmark,
+                qty: existingOrder.qty,
+                unitPrice: existingOrder.unitPrice,
+                shippingFee: existingOrder.shippingFee,
+                totalAmount: existingOrder.totalAmount,
+                deliveryDays: effectiveSettings.deliveryDays,
+                createdAtIso: normalizeDateValue(existingOrder.createdAt).toISOString(),
+              };
+              toast(`الطلب اليدوي (${existingOrder.orderCode}) محفوظ مسبقاً بدون تكرار.`);
+              return existingSummary;
+            }
+          } catch {
+            // Expected permission-denied when the document does not exist yet
+          }
+        }
+
+        let safeInviterUid = partnerAccount.referredByUid ?? null;
+        try {
+          const partnerSnap = await withOrderTimeout(getDoc(doc(db, 'salesPartners', firebaseUser.uid)), 10000);
+          if (partnerSnap.exists()) {
+            const pData = partnerSnap.data() as SalesPartner;
+            if (pData.status !== 'active') {
+              throw new Error('حسابج موقوف مؤقتاً من الإدارة، ما تكدرين تضيفين طلب يدوي حالياً.');
+            }
+            safeInviterUid = pData.referredByUid ?? null;
+          }
+        } catch (err) {
+          if (err instanceof Error && /[\u0600-\u06FF]/.test(err.message)) {
+            throw err;
+          }
+          if (isUncertainOrderError(err)) {
+            handleFirestoreError(err, OperationType.GET, `salesPartners/${firebaseUser.uid}`);
+          }
+        }
 
         const qty = Math.max(1, Math.min(5, Math.round(input.qty)));
-        const pricing = calcOrderTotalAmount(qty, input.gov.trim(), publicSettings);
-        const orderId = makeId('ord');
-        const orderCode = `LB-${Math.floor(100000 + Math.random() * 900000)}`;
+        const pricing = calcOrderTotalAmount(qty, input.gov.trim(), effectiveSettings);
         const nowIso = new Date().toISOString();
+        const partnerDisplayName =
+          clampText(partnerAccount.displayName || partnerAccount.email || 'شريكة المبيعات', 120) ||
+          'شريكة المبيعات';
+        const partnerCode = clampText(partnerAccount.code || 'PARTNER', 60) || 'PARTNER';
 
         const initialHistory: OrderStatusHistoryEntry[] = [
           {
             status: 'new',
             at: nowIso,
-            by: partnerAccount.displayName,
+            by: partnerDisplayName,
             note: 'طلب يدوي مسجّل من حساب الشريكة',
           },
         ];
 
         const payload = {
           orderCode,
-          customerName: input.customerName.trim(),
+          customerName: clampText(input.customerName, 120),
           customerPhone: check.normalizedPhone,
           altPhone: check.normalizedAltPhone || null,
-          gov: input.gov.trim(),
-          area: input.area.trim(),
-          landmark: input.landmark.trim(),
-          note: input.note?.trim() || null,
+          gov: clampText(input.gov, 60),
+          area: clampText(input.area, 100),
+          landmark: clampText(input.landmark, 240),
+          note: input.note?.trim() ? clampText(input.note, 400) : null,
           qty,
           unitPrice: pricing.unitPrice,
           shippingFee: pricing.shippingFee,
           totalAmount: pricing.totalAmount,
           status: 'new' as const,
           sourceType: 'manual_partner' as const,
-          sourceLabel: partnerAccount.displayName,
-          sourceCode: partnerAccount.code,
+          sourceLabel: clampText(partnerDisplayName, 160),
+          sourceCode: partnerCode,
           partnerId: firebaseUser.uid,
           inviterUid: safeInviterUid,
           isManualOrder: true,
           createdByUid: firebaseUser.uid,
-          createdByName: partnerAccount.displayName,
+          createdByName: partnerDisplayName,
           statusHistory: initialHistory,
           commissionSettled: false,
           settledPersonalAmount: 0,
           settledTeamAmount: 0,
           pointsAwarded: 0,
+          clientRequestId,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         };
 
-        await setDoc(doc(db, 'orders', orderId), payload);
+        await withOrderTimeout(setDoc(doc(db, 'orders', orderId), payload), 18000);
         toast(`اتسجّل الطلب اليدوي (${orderCode}) وظهر فوراً عند الإدارة.`);
 
         return {
@@ -1333,11 +1470,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           unitPrice: payload.unitPrice,
           shippingFee: payload.shippingFee,
           totalAmount: payload.totalAmount,
-          deliveryDays: publicSettings.deliveryDays,
+          deliveryDays: effectiveSettings.deliveryDays,
           createdAtIso: nowIso,
         };
       } catch (err) {
-        handleFirestoreError(err, OperationType.CREATE, 'orders/manual');
+        if (err instanceof Error && /[\u0600-\u06FF]/.test(err.message) && !err.message.trim().startsWith('{')) {
+          throw err;
+        }
+        handleFirestoreError(err, OperationType.CREATE, `orders/${orderId}`);
       } finally {
         manualOrderLockRef.current = false;
       }

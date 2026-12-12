@@ -16,6 +16,12 @@ import {
   formatNumber,
   validateManualOrderInput,
 } from '../utils/calculations';
+import {
+  createOrderAttemptTokens,
+  isUncertainOrderError,
+  mapOrderErrorToArabic,
+  type OrderAttemptTokens,
+} from '../utils/orderErrors';
 import { Button, Field, Icon, Input, KeyValueRow, Modal, Select, Textarea } from './ui/Primitives';
 
 interface ManualOrderModalProps {
@@ -25,7 +31,8 @@ interface ManualOrderModalProps {
 }
 
 export function ManualOrderModal({ open, onClose, onSuccess }: ManualOrderModalProps) {
-  const { partnerAccount, publicSettings, partnerSettings, submitManualOrder, toast } = useApp();
+  const { firebaseUser, partnerAccount, publicSettings, partnerSettings, submitManualOrder, toast } =
+    useApp();
 
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
@@ -48,6 +55,7 @@ export function ManualOrderModal({ open, onClose, onSuccess }: ManualOrderModalP
   const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const submitGuardRef = useRef(false);
+  const attemptRef = useRef<{ tokens: OrderAttemptTokens; hadUncertainError: boolean } | null>(null);
   const [createdSummary, setCreatedSummary] = useState<SubmittedOrderSummary | null>(null);
 
   const areaSuggestions = useMemo(
@@ -73,6 +81,7 @@ export function ManualOrderModal({ open, onClose, onSuccess }: ManualOrderModalP
     setErrors({});
     setSubmitError('');
     setCreatedSummary(null);
+    attemptRef.current = null;
   };
 
   useEffect(() => {
@@ -122,6 +131,13 @@ export function ManualOrderModal({ open, onClose, onSuccess }: ManualOrderModalP
       return;
     }
 
+    const currentAttempt = attemptRef.current ?? {
+      tokens: createOrderAttemptTokens(),
+      hadUncertainError: false,
+    };
+    attemptRef.current = currentAttempt;
+    const prevUncertain = currentAttempt.hadUncertainError;
+
     setErrors({});
     setSubmitError('');
     setSubmitting(true);
@@ -137,19 +153,30 @@ export function ManualOrderModal({ open, onClose, onSuccess }: ManualOrderModalP
         landmark: landmark.trim(),
         qty,
         note: note.trim() || undefined,
+        clientOrderId: currentAttempt.tokens.orderId,
+        clientOrderCode: currentAttempt.tokens.orderCode,
+        clientRequestId: currentAttempt.tokens.clientRequestId,
+        isRetry: prevUncertain,
       });
 
       if (result) {
+        attemptRef.current = null;
         setCreatedSummary(result);
         onSuccess?.(result);
       } else {
         setSubmitError('تعذّر تثبيت الطلب، تأكدي من البيانات وحاولي مرة ثانية.');
       }
     } catch (err) {
-      const msg =
-        err instanceof Error && err.message
-          ? 'تعذّر حفظ الطلب بالخادم. تحققي من الاتصال وحاولي مجدداً.'
-          : 'صار خطأ غير متوقع أثناء إرسال الطلب.';
+      const uncertain = isUncertainOrderError(err);
+      if (attemptRef.current) {
+        attemptRef.current.hadUncertainError = attemptRef.current.hadUncertainError || uncertain;
+      }
+      const msg = mapOrderErrorToArabic(err, {
+        isManual: true,
+        partnerStatus: partnerAccount.status,
+        emailVerified: firebaseUser?.emailVerified,
+        retryAfterUncertainNetwork: prevUncertain,
+      });
       setSubmitError(msg);
       toast(msg, 'warn');
     } finally {
@@ -225,7 +252,7 @@ export function ManualOrderModal({ open, onClose, onSuccess }: ManualOrderModalP
               disabled={submitting || Boolean(blockedReason)}
               icon={<PackagePlus className="size-4" />}
             >
-              {submitting ? 'دا نسجّل الطلب...' : 'تثبيت الطلب اليدوي'}
+              {submitting ? 'جارٍ إرسال الطلب...' : 'تثبيت الطلب اليدوي'}
             </Button>
           </div>
         )
@@ -276,7 +303,10 @@ export function ManualOrderModal({ open, onClose, onSuccess }: ManualOrderModalP
           )}
 
           {submitError && (
-            <div className="flex items-start gap-2.5 rounded-xl border border-[#eaa9b7] bg-[#fbe4e9] p-3 text-xs leading-relaxed text-[#8d3c50]">
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 rounded-xl border border-[#eaa9b7] bg-[#fbe4e9] p-3 text-xs leading-relaxed text-[#8d3c50]"
+            >
               <Icon name="alert" className="mt-0.5 size-4 shrink-0" />
               <span>{submitError}</span>
             </div>

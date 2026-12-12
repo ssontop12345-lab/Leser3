@@ -7,7 +7,7 @@ service cloud.firestore {
     }
 
     function isValidId(id) {
-      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
     function incoming() {
@@ -123,7 +123,59 @@ service cloud.firestore {
         && isValidOrderStatus(entry.status)
         && entry.at is string && entry.at.size() >= 8 && entry.at.size() <= 64
         && entry.by is string && entry.by.size() >= 1 && entry.by.size() <= 160
-        && (!entry.keys().hasAny(['note']) || entry.note == null || (entry.note is string && entry.note.size() <= 400));
+        && (!('note' in entry) || entry.note == null || (entry.note is string && entry.note.size() <= 400));
+    }
+
+    function isValidNewOrder(data) {
+      return data.keys().hasAll([
+          'orderCode', 'customerName', 'customerPhone', 'gov', 'area', 'landmark',
+          'qty', 'unitPrice', 'shippingFee', 'totalAmount', 'status',
+          'sourceType', 'sourceLabel', 'sourceCode', 'commissionSettled',
+          'settledPersonalAmount', 'settledTeamAmount', 'pointsAwarded',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'orderCode', 'customerName', 'customerPhone', 'altPhone', 'gov', 'area', 'landmark',
+          'note', 'qty', 'unitPrice', 'shippingFee', 'totalAmount', 'status',
+          'sourceType', 'sourceLabel', 'sourceCode', 'partnerId', 'inviterUid',
+          'isManualOrder', 'createdByUid', 'createdByName', 'statusHistory',
+          'commissionSettled', 'settledPersonalAmount', 'settledTeamAmount', 'pointsAwarded',
+          'clientRequestId', 'createdAt', 'updatedAt'
+        ])
+        && data.orderCode is string && data.orderCode.size() >= 4 && data.orderCode.size() <= 40
+        && data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 120
+        && data.customerPhone is string && data.customerPhone.size() >= 10 && data.customerPhone.size() <= 24
+        && (!('altPhone' in data) || data.altPhone == null || (data.altPhone is string && data.altPhone.size() <= 24))
+        && data.gov is string && data.gov.size() >= 2 && data.gov.size() <= 60
+        && data.area is string && data.area.size() >= 1 && data.area.size() <= 100
+        && data.landmark is string && data.landmark.size() >= 3 && data.landmark.size() <= 240
+        && (!('note' in data) || data.note == null || (data.note is string && data.note.size() <= 400))
+        && data.qty is int && data.qty >= 1 && data.qty <= 5
+        && data.unitPrice is number && data.unitPrice > 0 && data.unitPrice <= 10000000
+        && data.shippingFee is number && data.shippingFee >= 0 && data.shippingFee <= 1000000
+        && data.totalAmount is number && data.totalAmount == (data.unitPrice * data.qty) + data.shippingFee
+        && data.status == 'new'
+        && data.sourceType is string && data.sourceType.size() >= 2 && data.sourceType.size() <= 40
+        && data.sourceLabel is string && data.sourceLabel.size() >= 1 && data.sourceLabel.size() <= 160
+        && data.sourceCode is string && data.sourceCode.size() >= 1 && data.sourceCode.size() <= 60
+        && (!('partnerId' in data) || data.partnerId == null || isValidId(data.partnerId))
+        && (!('inviterUid' in data) || data.inviterUid == null || isValidId(data.inviterUid))
+        && (!('isManualOrder' in data) || data.isManualOrder is bool)
+        && (!('createdByUid' in data) || data.createdByUid == null || isValidId(data.createdByUid))
+        && (!('createdByName' in data) || data.createdByName == null || (data.createdByName is string && data.createdByName.size() <= 120))
+        && (!('statusHistory' in data) || (
+          data.statusHistory is list &&
+          data.statusHistory.size() >= 1 &&
+          data.statusHistory.size() <= 25 &&
+          isValidOrderHistoryEntry(data.statusHistory[0])
+        ))
+        && data.commissionSettled == false
+        && data.settledPersonalAmount == 0
+        && data.settledTeamAmount == 0
+        && data.pointsAwarded == 0
+        && (!('clientRequestId' in data) || data.clientRequestId == null || (data.clientRequestId is string && data.clientRequestId.size() >= 6 && data.clientRequestId.size() <= 80))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
     }
 
     function isValidOrder(data) {
@@ -142,16 +194,16 @@ service cloud.firestore {
           'duplicatePhoneFlag', 'duplicateCount', 'adminNote',
           'sourceCorrectedAt', 'sourceCorrectedBy', 'sourceCorrectionReason', 'lastStatusBy',
           'commissionSettled', 'settledPersonalAmount', 'settledTeamAmount', 'pointsAwarded',
-          'createdAt', 'updatedAt'
+          'clientRequestId', 'createdAt', 'updatedAt'
         ])
         && data.orderCode is string && data.orderCode.size() >= 4 && data.orderCode.size() <= 40
         && data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 120
         && data.customerPhone is string && data.customerPhone.size() >= 10 && data.customerPhone.size() <= 24
-        && (!data.keys().hasAny(['altPhone']) || data.altPhone == null || (data.altPhone is string && data.altPhone.size() <= 24))
+        && (!('altPhone' in data) || data.altPhone == null || (data.altPhone is string && data.altPhone.size() <= 24))
         && data.gov is string && data.gov.size() >= 2 && data.gov.size() <= 60
         && data.area is string && data.area.size() >= 1 && data.area.size() <= 100
         && data.landmark is string && data.landmark.size() >= 3 && data.landmark.size() <= 240
-        && (!data.keys().hasAny(['note']) || data.note == null || (data.note is string && data.note.size() <= 400))
+        && (!('note' in data) || data.note == null || (data.note is string && data.note.size() <= 400))
         && data.qty is int && data.qty >= 1 && data.qty <= 5
         && data.unitPrice is number && data.unitPrice > 0 && data.unitPrice <= 10000000
         && data.shippingFee is number && data.shippingFee >= 0 && data.shippingFee <= 1000000
@@ -160,28 +212,29 @@ service cloud.firestore {
         && data.sourceType is string && data.sourceType.size() >= 2 && data.sourceType.size() <= 40
         && data.sourceLabel is string && data.sourceLabel.size() >= 1 && data.sourceLabel.size() <= 160
         && data.sourceCode is string && data.sourceCode.size() >= 1 && data.sourceCode.size() <= 60
-        && (!data.keys().hasAny(['partnerId']) || data.partnerId == null || isValidId(data.partnerId))
-        && (!data.keys().hasAny(['inviterUid']) || data.inviterUid == null || isValidId(data.inviterUid))
-        && (!data.keys().hasAny(['isManualOrder']) || data.isManualOrder is bool)
-        && (!data.keys().hasAny(['createdByUid']) || data.createdByUid == null || isValidId(data.createdByUid))
-        && (!data.keys().hasAny(['createdByName']) || data.createdByName == null || (data.createdByName is string && data.createdByName.size() <= 120))
-        && (!data.keys().hasAny(['statusHistory']) || (
+        && (!('partnerId' in data) || data.partnerId == null || isValidId(data.partnerId))
+        && (!('inviterUid' in data) || data.inviterUid == null || isValidId(data.inviterUid))
+        && (!('isManualOrder' in data) || data.isManualOrder is bool)
+        && (!('createdByUid' in data) || data.createdByUid == null || isValidId(data.createdByUid))
+        && (!('createdByName' in data) || data.createdByName == null || (data.createdByName is string && data.createdByName.size() <= 120))
+        && (!('statusHistory' in data) || (
           data.statusHistory is list &&
           data.statusHistory.size() >= 1 &&
           data.statusHistory.size() <= 25 &&
           isValidOrderHistoryEntry(data.statusHistory[0])
         ))
-        && (!data.keys().hasAny(['duplicatePhoneFlag']) || data.duplicatePhoneFlag is bool)
-        && (!data.keys().hasAny(['duplicateCount']) || (data.duplicateCount is number && data.duplicateCount >= 0))
-        && (!data.keys().hasAny(['adminNote']) || data.adminNote == null || (data.adminNote is string && data.adminNote.size() <= 500))
-        && (!data.keys().hasAny(['sourceCorrectedAt']) || data.sourceCorrectedAt == null || data.sourceCorrectedAt is timestamp)
-        && (!data.keys().hasAny(['sourceCorrectedBy']) || data.sourceCorrectedBy == null || (data.sourceCorrectedBy is string && data.sourceCorrectedBy.size() <= 160))
-        && (!data.keys().hasAny(['sourceCorrectionReason']) || data.sourceCorrectionReason == null || (data.sourceCorrectionReason is string && data.sourceCorrectionReason.size() <= 300))
-        && (!data.keys().hasAny(['lastStatusBy']) || data.lastStatusBy == null || (data.lastStatusBy is string && data.lastStatusBy.size() <= 160))
+        && (!('duplicatePhoneFlag' in data) || data.duplicatePhoneFlag is bool)
+        && (!('duplicateCount' in data) || (data.duplicateCount is number && data.duplicateCount >= 0))
+        && (!('adminNote' in data) || data.adminNote == null || (data.adminNote is string && data.adminNote.size() <= 500))
+        && (!('sourceCorrectedAt' in data) || data.sourceCorrectedAt == null || data.sourceCorrectedAt is timestamp)
+        && (!('sourceCorrectedBy' in data) || data.sourceCorrectedBy == null || (data.sourceCorrectedBy is string && data.sourceCorrectedBy.size() <= 160))
+        && (!('sourceCorrectionReason' in data) || data.sourceCorrectionReason == null || (data.sourceCorrectionReason is string && data.sourceCorrectionReason.size() <= 300))
+        && (!('lastStatusBy' in data) || data.lastStatusBy == null || (data.lastStatusBy is string && data.lastStatusBy.size() <= 160))
         && data.commissionSettled is bool
         && data.settledPersonalAmount is number && data.settledPersonalAmount >= 0
         && data.settledTeamAmount is number && data.settledTeamAmount >= 0
         && data.pointsAwarded is number && data.pointsAwarded >= 0
+        && (!('clientRequestId' in data) || data.clientRequestId == null || (data.clientRequestId is string && data.clientRequestId.size() >= 6 && data.clientRequestId.size() <= 80))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -411,7 +464,6 @@ service cloud.firestore {
         && existsAfter(/databases/$(database)/documents/partnerPublic/$(uid))
         && (!incoming().keys().hasAny(['referredByUid']) || incoming().referredByUid == null || (
           incoming().referredByUid != uid &&
-          exists(/databases/$(database)/documents/partnerPublic/$(incoming().referredByUid)) &&
           get(/databases/$(database)/documents/partnerPublic/$(incoming().referredByUid)).data.status == 'active'
         ));
       allow update: if isValidId(uid) && isValidSalesPartner(incoming()) && (
@@ -438,6 +490,42 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    function isMatchingOrderPricing(data, settingsData) {
+      return data.unitPrice == settingsData.price
+        && (
+          data.gov == 'بغداد'
+            ? data.shippingFee == settingsData.shippingBaghdad
+            : data.shippingFee == settingsData.shippingProvinces
+        );
+    }
+
+    function isOrderPricingValid(data) {
+      return !exists(/databases/$(database)/documents/systemSettings/public)
+        || isMatchingOrderPricing(data, get(/databases/$(database)/documents/systemSettings/public).data);
+    }
+
+    function isMatchingActivePartnerDoc(partnerData, inviterUid) {
+      return partnerData.status == 'active'
+        && (
+          inviterUid == null
+          || ('referredByUid' in partnerData && inviterUid == partnerData.referredByUid)
+        );
+    }
+
+    function isActiveAttributedPartner(partnerId, inviterUid) {
+      return isMatchingActivePartnerDoc(
+        get(/databases/$(database)/documents/partnerPublic/$(partnerId)).data,
+        inviterUid
+      );
+    }
+
+    function isValidManualPartnerDoc(uid, inviterUid) {
+      return isMatchingActivePartnerDoc(
+        get(/databases/$(database)/documents/salesPartners/$(uid)).data,
+        inviterUid
+      );
+    }
+
     match /orders/{orderId} {
       allow get: if isValidId(orderId) && (
         isAdmin() ||
@@ -447,55 +535,32 @@ service cloud.firestore {
         isSignedIn() && (resource.data.partnerId == request.auth.uid || resource.data.inviterUid == request.auth.uid)
       );
       allow create: if isValidId(orderId)
-        && isValidOrder(incoming())
-        && incoming().status == 'new'
-        && incoming().commissionSettled == false
-        && incoming().settledPersonalAmount == 0
-        && incoming().settledTeamAmount == 0
-        && incoming().pointsAwarded == 0
+        && isValidNewOrder(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
+        && isOrderPricingValid(incoming())
         && (
-          !exists(/databases/$(database)/documents/systemSettings/public) ||
-          (
-            incoming().unitPrice == get(/databases/$(database)/documents/systemSettings/public).data.price &&
-            (
-              incoming().gov == 'بغداد'
-                ? incoming().shippingFee == get(/databases/$(database)/documents/systemSettings/public).data.shippingBaghdad
-                : incoming().shippingFee == get(/databases/$(database)/documents/systemSettings/public).data.shippingProvinces
-            )
-          )
-        )
-        && (
-          (incoming().sourceType == 'manual_partner' || (incoming().keys().hasAny(['isManualOrder']) && incoming().isManualOrder == true))
+          (incoming().sourceType == 'manual_partner' || ('isManualOrder' in incoming() && incoming().isManualOrder == true))
             ? (
-                isActiveRegisteredPartner() &&
+                isVerifiedUser() &&
                 incoming().sourceType == 'manual_partner' &&
                 incoming().isManualOrder == true &&
                 incoming().partnerId == request.auth.uid &&
                 incoming().createdByUid == request.auth.uid &&
-                exists(/databases/$(database)/documents/partnerPublic/$(request.auth.uid)) &&
-                get(/databases/$(database)/documents/partnerPublic/$(request.auth.uid)).data.status == 'active' &&
-                (
-                  !incoming().keys().hasAny(['inviterUid']) ||
-                  incoming().inviterUid == null ||
-                  incoming().inviterUid == get(/databases/$(database)/documents/partnerPublic/$(request.auth.uid)).data.referredByUid
+                isValidManualPartnerDoc(
+                  request.auth.uid,
+                  'inviterUid' in incoming() ? incoming().inviterUid : null
                 )
               )
             : (
-                (!incoming().keys().hasAny(['isManualOrder']) || incoming().isManualOrder == false) &&
-                (!incoming().keys().hasAny(['createdByUid']) || incoming().createdByUid == null) &&
+                (!('isManualOrder' in incoming()) || incoming().isManualOrder == false) &&
+                (!('createdByUid' in incoming()) || incoming().createdByUid == null) &&
                 (
-                  (!incoming().keys().hasAny(['partnerId']) || incoming().partnerId == null)
-                    ? (!incoming().keys().hasAny(['inviterUid']) || incoming().inviterUid == null)
-                    : (
-                        exists(/databases/$(database)/documents/partnerPublic/$(incoming().partnerId)) &&
-                        get(/databases/$(database)/documents/partnerPublic/$(incoming().partnerId)).data.status == 'active' &&
-                        (
-                          !incoming().keys().hasAny(['inviterUid']) ||
-                          incoming().inviterUid == null ||
-                          incoming().inviterUid == get(/databases/$(database)/documents/partnerPublic/$(incoming().partnerId)).data.referredByUid
-                        )
+                  (!('partnerId' in incoming()) || incoming().partnerId == null)
+                    ? (!('inviterUid' in incoming()) || incoming().inviterUid == null)
+                    : isActiveAttributedPartner(
+                        incoming().partnerId,
+                        'inviterUid' in incoming() ? incoming().inviterUid : null
                       )
                 )
               )

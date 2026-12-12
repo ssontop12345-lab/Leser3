@@ -154,6 +154,7 @@
         "settledPersonalAmount": { "type": "number" },
         "settledTeamAmount": { "type": "number" },
         "pointsAwarded": { "type": "number" },
+        "clientRequestId": { "type": "string", "maxLength": 80 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

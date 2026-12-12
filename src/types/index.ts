@@ -179,6 +179,7 @@ export interface Order {
   settledPersonalAmount: number;
   settledTeamAmount: number;
   pointsAwarded: number;
+  clientRequestId?: string | null;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -197,6 +198,10 @@ export interface NewOrderInput {
   sourceCode: string;
   partnerId: string | null;
   inviterUid: string | null;
+  clientOrderId?: string;
+  clientOrderCode?: string;
+  clientRequestId?: string;
+  isRetry?: boolean;
 }
 
 export interface ManualOrderInput {
@@ -208,6 +213,10 @@ export interface ManualOrderInput {
   landmark: string;
   qty: number;
   note?: string;
+  clientOrderId?: string;
+  clientOrderCode?: string;
+  clientRequestId?: string;
+  isRetry?: boolean;
 }
 
 export interface LedgerEntry {
