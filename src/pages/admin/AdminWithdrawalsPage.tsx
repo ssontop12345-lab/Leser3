@@ -33,6 +33,7 @@ export function AdminWithdrawalsPage() {
   const { allPayouts, publicSettings, updatePayoutStatus, toast } = useApp();
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [recipientFilter, setRecipientFilter] = useState<'all' | 'partner' | 'supervisor'>('all');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [transferRefDraft, setTransferRefDraft] = useState('');
   const [adminNoteDraft, setAdminNoteDraft] = useState('');
@@ -43,13 +44,20 @@ export function AdminWithdrawalsPage() {
     () =>
       allPayouts
         .filter((w) => (statusFilter === 'all' ? true : w.status === statusFilter))
+        .filter((w) =>
+          recipientFilter === 'all'
+            ? true
+            : recipientFilter === 'supervisor'
+              ? w.recipientType === 'supervisor'
+              : w.recipientType !== 'supervisor',
+        )
         .filter((w) => {
           if (!query.trim()) return true;
           return `${w.partnerName} ${w.cardHolder} ${w.cardLast4} ${w.maskedCard} ${w.transferRef ?? ''}`
             .toLowerCase()
             .includes(query.trim().toLowerCase());
         }),
-    [allPayouts, statusFilter, query],
+    [allPayouts, statusFilter, recipientFilter, query],
   );
 
   const sumByStatus = (status: PayoutStatus) =>
@@ -150,6 +158,24 @@ export function AdminWithdrawalsPage() {
           />
 
           <FilterTabs
+            value={recipientFilter}
+            onChange={(v) => setRecipientFilter(v as typeof recipientFilter)}
+            options={[
+              { value: 'all', label: 'كل المستفيدين', count: allPayouts.length },
+              {
+                value: 'partner',
+                label: 'شريكات المبيعات',
+                count: allPayouts.filter((w) => w.recipientType !== 'supervisor').length,
+              },
+              {
+                value: 'supervisor',
+                label: 'مشرفو الاستقطاب',
+                count: allPayouts.filter((w) => w.recipientType === 'supervisor').length,
+              },
+            ]}
+          />
+
+          <FilterTabs
             value={statusFilter}
             onChange={setStatusFilter}
             options={[
@@ -176,6 +202,10 @@ export function AdminWithdrawalsPage() {
                     <div className="min-w-0 flex-1">
                       <p className="text-[0.84rem] font-semibold text-plum">
                         {wd.partnerName} ·{' '}
+                        <span className="text-xs font-medium text-orchid-deep">
+                          {wd.recipientType === 'supervisor' ? 'مشرف استقطاب' : 'شريكة مبيعات'}
+                        </span>{' '}
+                        ·{' '}
                         <span className="ltr-inline mark text-xs font-normal text-mist">
                           {wd.maskedCard}
                         </span>
@@ -297,7 +327,11 @@ export function AdminWithdrawalsPage() {
       >
         {activeRequest && (
           <div className="space-y-3">
-            <KeyValueRow k="الشريكة" v={activeRequest.partnerName} />
+            <KeyValueRow
+              k="نوع الحساب المستفيد"
+              v={activeRequest.recipientType === 'supervisor' ? 'مشرف استقطاب' : 'شريكة مبيعات'}
+            />
+            <KeyValueRow k="المستفيد" v={activeRequest.partnerName} />
             <KeyValueRow
               k="المبلغ المطلوب"
               v={formatCurrency(activeRequest.amount, publicSettings.currency)}

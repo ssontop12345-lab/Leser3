@@ -26,11 +26,14 @@
     },
     "PartnerProgramSettings": {
       "title": "PartnerProgramSettings",
-      "description": "Commission, points, and reward tier settings visible to authenticated partners and admins (never internal product cost).",
+      "description": "Commission, points, supervisor commission rate, attribution days, and reward tier settings visible to authenticated partners, supervisors, and admins (never internal product cost).",
       "type": "object",
       "properties": {
         "commissionPersonal": { "type": "number" },
         "commissionTeam": { "type": "number" },
+        "commissionSupervisor": { "type": "number" },
+        "supervisorAttributionDays": { "type": "number" },
+        "trainingVersion": { "type": "number" },
         "pointsPerOrder": { "type": "number" },
         "rewardCap": { "type": "number" },
         "minWithdrawal": { "type": "number" },
@@ -66,7 +69,7 @@
     },
     "PartnerPublic": {
       "title": "PartnerPublic",
-      "description": "Non-PII public lookup record for partner store attribution, invite click counts, and L1 team directory.",
+      "description": "Non-PII public lookup record for partner store attribution, invite click counts, L1 team directory, and supervisor non-PII direct partner tracking.",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "maxLength": 128 },
@@ -77,6 +80,12 @@
         "avatar": { "type": "string", "maxLength": 600 },
         "status": { "type": "string", "enum": ["active", "paused"] },
         "referredByUid": { "type": "string", "maxLength": 128 },
+        "supervisorUid": { "type": "string", "maxLength": 128 },
+        "supervisorCode": { "type": "string", "maxLength": 40 },
+        "firstDeliveredAt": { "type": "string", "format": "date-time" },
+        "lastActivityAt": { "type": "string", "format": "date-time" },
+        "supervisorDeliveredCount": { "type": "number" },
+        "supervisorEarnedTotal": { "type": "number" },
         "visits": { "type": "number" },
         "inviteVisits": { "type": "number" },
         "createdAt": { "type": "string", "format": "date-time" },
@@ -86,7 +95,7 @@
     },
     "SalesPartner": {
       "title": "SalesPartner",
-      "description": "Private sales partner account document including PII, onboarding completion, team link, and financial summary.",
+      "description": "Private sales partner account document including PII, onboarding completion, team/supervisor link, and financial summary.",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "maxLength": 128 },
@@ -98,6 +107,8 @@
         "slug": { "type": "string", "maxLength": 80 },
         "code": { "type": "string", "maxLength": 40 },
         "referredByUid": { "type": "string", "maxLength": 128 },
+        "supervisorUid": { "type": "string", "maxLength": 128 },
+        "supervisorCode": { "type": "string", "maxLength": 40 },
         "status": { "type": "string", "enum": ["active", "paused"] },
         "role": { "type": "string", "enum": ["partner"] },
         "visits": { "type": "number" },
@@ -113,9 +124,224 @@
       },
       "required": ["uid", "displayName", "phone", "slug", "code", "status", "role", "createdAt", "updatedAt"]
     },
+    "SupervisorPublic": {
+      "title": "SupervisorPublic",
+      "description": "Non-PII public lookup record for recruitment supervisor landing attribution and deduped click count.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "code": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["active", "paused"] },
+        "linkActive": { "type": "boolean" },
+        "linkVisits": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "code", "status", "linkActive", "linkVisits", "createdAt", "updatedAt"]
+    },
+    "RecruitmentSupervisor": {
+      "title": "RecruitmentSupervisor",
+      "description": "Private exclusive Recruitment Supervisor account created via Admin Invite with code, link control, and commission wallet.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 160 },
+        "code": { "type": "string", "maxLength": 40 },
+        "role": { "type": "string", "enum": ["supervisor"] },
+        "inviteId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["active", "paused"] },
+        "linkActive": { "type": "boolean" },
+        "linkVisits": { "type": "number" },
+        "recruitsCount": { "type": "number" },
+        "deliveredOrdersCount": { "type": "number" },
+        "balanceDue": { "type": "number" },
+        "balancePending": { "type": "number" },
+        "balancePaid": { "type": "number" },
+        "reversedTotal": { "type": "number" },
+        "assignedBy": { "type": "string", "maxLength": 160 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "code", "status", "linkActive", "createdAt", "updatedAt"]
+    },
+    "SupervisorInvitePublic": {
+      "title": "SupervisorInvitePublic",
+      "description": "Zero-PII public lookup record for validating supervisor invite link availability and expiration.",
+      "type": "object",
+      "properties": {
+        "label": { "type": "string", "maxLength": 120 },
+        "revoked": { "type": "boolean" },
+        "emailRestricted": { "type": "boolean" },
+        "maxUses": { "type": "number" },
+        "usedCount": { "type": "number" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["label", "revoked", "emailRestricted", "maxUses", "usedCount", "expiresAt", "createdAt", "updatedAt"]
+    },
+    "SupervisorInvite": {
+      "title": "SupervisorInvite",
+      "description": "Admin-issued exclusive invite token metadata, optional email restriction, and usage log.",
+      "type": "object",
+      "properties": {
+        "label": { "type": "string", "maxLength": 120 },
+        "restrictedEmail": { "type": "string", "maxLength": 160 },
+        "codePrefix": { "type": "string", "maxLength": 24 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "revoked": { "type": "boolean" },
+        "maxUses": { "type": "number" },
+        "usedCount": { "type": "number" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 160 },
+        "lastUsedByUid": { "type": "string", "maxLength": 128 },
+        "lastUsedByEmail": { "type": "string", "maxLength": 160 },
+        "lastUsedByName": { "type": "string", "maxLength": 120 },
+        "lastUsedAt": { "type": "string", "format": "date-time" },
+        "uses": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["label", "revoked", "maxUses", "usedCount", "expiresAt", "createdBy", "createdAt", "updatedAt"]
+    },
+    "RecruitmentReferral": {
+      "title": "RecruitmentReferral",
+      "description": "Immutable first-valid partner-to-supervisor attribution record (updatable only by Primary Admin with reason).",
+      "type": "object",
+      "properties": {
+        "partnerUid": { "type": "string", "maxLength": 128 },
+        "partnerName": { "type": "string", "maxLength": 120 },
+        "supervisorUid": { "type": "string", "maxLength": 128 },
+        "supervisorCode": { "type": "string", "maxLength": 40 },
+        "source": { "type": "string", "enum": ["link", "admin_override"] },
+        "overrideReason": { "type": "string", "maxLength": 300 },
+        "assignedBy": { "type": "string", "maxLength": 160 },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["partnerUid", "partnerName", "supervisorUid", "supervisorCode", "source", "joinedAt", "updatedAt"]
+    },
+    "RecruitmentReferralAttempt": {
+      "title": "RecruitmentReferralAttempt",
+      "description": "Admin-visible log of rejected or conflicted supervisor recruitment referral attempts.",
+      "type": "object",
+      "properties": {
+        "supervisorUid": { "type": "string", "maxLength": 128 },
+        "supervisorCode": { "type": "string", "maxLength": 40 },
+        "candidateUid": { "type": "string", "maxLength": 128 },
+        "candidateEmail": { "type": "string", "maxLength": 160 },
+        "reason": {
+          "type": "string",
+          "enum": ["not_found", "supervisor_paused", "link_disabled", "self_referral", "already_registered", "conflict_existing_attribution", "existing_partner_invite_conflict"]
+        },
+        "existingSupervisorUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["supervisorCode", "reason", "createdAt"]
+    },
+    "RecruitmentFunnelEvent": {
+      "title": "RecruitmentFunnelEvent",
+      "description": "9-stage non-PII recruitment funnel telemetry event keyed deterministically per actor/stage.",
+      "type": "object",
+      "properties": {
+        "supervisorUid": { "type": "string", "maxLength": 128 },
+        "stage": {
+          "type": "string",
+          "enum": [
+            "link_open",
+            "landing_view",
+            "cta_click",
+            "signup_start",
+            "signup_complete",
+            "dashboard_visit",
+            "marketing_view",
+            "first_order_created",
+            "first_order_delivered"
+          ]
+        },
+        "actorKey": { "type": "string", "maxLength": 128 },
+        "partnerUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["supervisorUid", "stage", "actorKey", "createdAt"]
+    },
+    "RecruitmentAsset": {
+      "title": "RecruitmentAsset",
+      "description": "Independent library of recruitment scripts, copy, images, videos, FAQ replies, and onboarding guides visible strictly to supervisors and admins.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 400 },
+        "category": { "type": "string", "enum": ["copy", "script", "image", "video", "reply", "onboarding"] },
+        "subTag": { "type": "string", "maxLength": 60 },
+        "body": { "type": "string", "maxLength": 2000 },
+        "mediaUrl": { "type": "string", "maxLength": 300000 },
+        "videoUrl": { "type": "string", "maxLength": 2000 },
+        "storagePath": { "type": "string", "maxLength": 300 },
+        "storageSizeBytes": { "type": "number" },
+        "mimeType": { "type": "string", "maxLength": 80 },
+        "fileName": { "type": "string", "maxLength": 160 },
+        "fileFormat": { "type": "string", "maxLength": 24 },
+        "fileSizeLabel": { "type": "string", "maxLength": 40 },
+        "ratio": { "type": "string", "maxLength": 20 },
+        "active": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "category", "active", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "SupervisorTrainingMaterial": {
+      "title": "SupervisorTrainingMaterial",
+      "description": "Continuous training library item for recruitment supervisors (Start Here and Grow Team tracks), supporting videos, images, and structured text guides.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 400 },
+        "track": { "type": "string", "enum": ["start_here", "grow_team"] },
+        "kind": { "type": "string", "enum": ["video", "image", "text"] },
+        "lessonRef": { "type": "string", "maxLength": 40 },
+        "body": { "type": "string", "maxLength": 4000 },
+        "mediaUrl": { "type": "string", "maxLength": 300000 },
+        "videoUrl": { "type": "string", "maxLength": 2000 },
+        "storagePath": { "type": "string", "maxLength": 300 },
+        "storageSizeBytes": { "type": "number" },
+        "mimeType": { "type": "string", "maxLength": 80 },
+        "fileName": { "type": "string", "maxLength": 160 },
+        "fileFormat": { "type": "string", "maxLength": 24 },
+        "fileSizeLabel": { "type": "string", "maxLength": 40 },
+        "durationLabel": { "type": "string", "maxLength": 40 },
+        "active": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "track", "kind", "active", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "SupervisorTrainingProgress": {
+      "title": "SupervisorTrainingProgress",
+      "description": "Per-supervisor onboarding welcome completion, 10-lesson progress, and policy/training acknowledgment state.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "welcomeSeen": { "type": "boolean" },
+        "completedLessonIds": { "type": "array" },
+        "lastLessonId": { "type": "string", "maxLength": 40 },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "completedAt": { "type": "string", "format": "date-time" },
+        "seenCommissionSupervisor": { "type": "number" },
+        "seenTrainingVersion": { "type": "number" },
+        "seenMaterialCount": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "welcomeSeen", "completedLessonIds", "updatedAt"]
+    },
     "Order": {
       "title": "Order",
-      "description": "Customer COD order with partner/inviter attribution, admin audit history, and settlement state.",
+      "description": "Customer COD order with partner/inviter/supervisor attribution, admin audit history, and settlement state.",
       "type": "object",
       "properties": {
         "orderCode": { "type": "string", "maxLength": 40 },
@@ -139,6 +365,7 @@
         "sourceCode": { "type": "string", "maxLength": 60 },
         "partnerId": { "type": "string", "maxLength": 128 },
         "inviterUid": { "type": "string", "maxLength": 128 },
+        "supervisorUid": { "type": "string", "maxLength": 128 },
         "isManualOrder": { "type": "boolean" },
         "createdByUid": { "type": "string", "maxLength": 128 },
         "createdByName": { "type": "string", "maxLength": 120 },
@@ -153,6 +380,7 @@
         "commissionSettled": { "type": "boolean" },
         "settledPersonalAmount": { "type": "number" },
         "settledTeamAmount": { "type": "number" },
+        "settledSupervisorAmount": { "type": "number" },
         "pointsAwarded": { "type": "number" },
         "clientRequestId": { "type": "string", "maxLength": 80 },
         "createdAt": { "type": "string", "format": "date-time" },
@@ -179,7 +407,7 @@
     },
     "LedgerEntry": {
       "title": "LedgerEntry",
-      "description": "Immutable financial ledger record for personal/team commissions, reward payouts, and reversals.",
+      "description": "Immutable financial ledger record for personal/team/supervisor commissions, reward payouts, and reversals.",
       "type": "object",
       "properties": {
         "orderId": { "type": "string", "maxLength": 128 },
@@ -187,7 +415,12 @@
         "partnerId": { "type": "string", "maxLength": 128 },
         "sourcePartnerId": { "type": "string", "maxLength": 128 },
         "sourcePartnerName": { "type": "string", "maxLength": 120 },
-        "kind": { "type": "string", "enum": ["personal_commission", "team_commission", "reward_payout", "reversal"] },
+        "orderQty": { "type": "number" },
+        "orderGov": { "type": "string", "maxLength": 60 },
+        "kind": {
+          "type": "string",
+          "enum": ["personal_commission", "team_commission", "supervisor_commission", "supervisor_reversal", "reward_payout", "reversal"]
+        },
         "amount": { "type": "number" },
         "pointsDelta": { "type": "number" },
         "reason": { "type": "string", "maxLength": 240 },
@@ -198,11 +431,12 @@
     },
     "PayoutRequest": {
       "title": "PayoutRequest",
-      "description": "MasterCard-only withdrawal request (never collects CVV/PIN/OTP/expiry).",
+      "description": "MasterCard-only withdrawal request for partners or supervisors (never collects CVV/PIN/OTP/expiry).",
       "type": "object",
       "properties": {
         "partnerId": { "type": "string", "maxLength": 128 },
         "partnerName": { "type": "string", "maxLength": 120 },
+        "recipientType": { "type": "string", "enum": ["partner", "supervisor"] },
         "amount": { "type": "number" },
         "method": { "type": "string", "enum": ["mastercard"] },
         "cardHolder": { "type": "string", "maxLength": 120 },
@@ -271,13 +505,25 @@
     },
     "AppNotification": {
       "title": "AppNotification",
-      "description": "Persisted partner-scoped in-app notifications for team joins, order status updates, delivered orders, commissions, payouts, rewards, and new marketing assets.",
+      "description": "Persisted partner-or-supervisor-scoped in-app notifications.",
       "type": "object",
       "properties": {
         "partnerId": { "type": "string", "maxLength": 128 },
         "type": {
           "type": "string",
-          "enum": ["team_join", "new_order", "order_status", "order_delivered", "commission_credited", "payout_updated", "reward_reviewed", "marketing_published"]
+          "enum": [
+            "team_join",
+            "new_order",
+            "order_status",
+            "order_delivered",
+            "commission_credited",
+            "payout_updated",
+            "reward_reviewed",
+            "marketing_published",
+            "supervisor_recruit_joined",
+            "supervisor_commission_credited",
+            "supervisor_payout_updated"
+          ]
         },
         "title": { "type": "string", "maxLength": 140 },
         "body": { "type": "string", "maxLength": 400 },
@@ -321,7 +567,7 @@
     },
     "/systemSettings/partnerProgram": {
       "schema": { "$ref": "#/entities/PartnerProgramSettings" },
-      "description": "Authenticated partner commission and rewards configuration."
+      "description": "Authenticated partner and supervisor commission configuration."
     },
     "/systemSettings/private": {
       "schema": { "$ref": "#/entities/PrivateSettings" },
@@ -333,11 +579,51 @@
     },
     "/partnerPublic/{uid}": {
       "schema": { "$ref": "#/entities/PartnerPublic" },
-      "description": "Public non-PII partner attribution lookup and L1 referral listing."
+      "description": "Public non-PII partner attribution lookup, L1 team listing, and non-PII supervisor recruit stats."
     },
     "/salesPartners/{uid}": {
       "schema": { "$ref": "#/entities/SalesPartner" },
       "description": "Private partner PII, phone, onboarding completion, and balances."
+    },
+    "/supervisorPublic/{uid}": {
+      "schema": { "$ref": "#/entities/SupervisorPublic" },
+      "description": "Public non-PII recruitment supervisor code lookup and click visits."
+    },
+    "/recruitmentSupervisors/{uid}": {
+      "schema": { "$ref": "#/entities/RecruitmentSupervisor" },
+      "description": "Admin-managed exclusive Recruitment Supervisor accounts and commission wallets."
+    },
+    "/supervisorInvitePublic/{inviteId}": {
+      "schema": { "$ref": "#/entities/SupervisorInvitePublic" },
+      "description": "Zero-PII public lookup records for validating supervisor onboarding invite links."
+    },
+    "/supervisorInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/SupervisorInvite" },
+      "description": "Admin-issued exclusive Recruitment Supervisor invite links and usage logs."
+    },
+    "/recruitmentReferrals/{partnerUid}": {
+      "schema": { "$ref": "#/entities/RecruitmentReferral" },
+      "description": "Permanent partner-to-supervisor attribution mapping."
+    },
+    "/recruitmentReferralAttempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/RecruitmentReferralAttempt" },
+      "description": "Admin audit trail of rejected/conflicted supervisor referral attempts."
+    },
+    "/recruitmentFunnelEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/RecruitmentFunnelEvent" },
+      "description": "9-stage non-PII recruitment funnel events."
+    },
+    "/recruitmentAssets/{assetId}": {
+      "schema": { "$ref": "#/entities/RecruitmentAsset" },
+      "description": "Independent recruitment materials library for supervisors and admins."
+    },
+    "/supervisorTrainingMaterials/{materialId}": {
+      "schema": { "$ref": "#/entities/SupervisorTrainingMaterial" },
+      "description": "Continuous training materials library for recruitment supervisors (Start Here and Grow Team)."
+    },
+    "/supervisorTrainingProgress/{uid}": {
+      "schema": { "$ref": "#/entities/SupervisorTrainingProgress" },
+      "description": "Per-supervisor interactive training progress and policy acknowledgment snapshot."
     },
     "/orders/{orderId}": {
       "schema": { "$ref": "#/entities/Order" },
@@ -349,7 +635,7 @@
     },
     "/payoutRequests/{requestId}": {
       "schema": { "$ref": "#/entities/PayoutRequest" },
-      "description": "MasterCard-only partner withdrawal requests."
+      "description": "MasterCard-only partner and supervisor withdrawal requests."
     },
     "/rewardRequests/{requestId}": {
       "schema": { "$ref": "#/entities/RewardRequest" },
@@ -361,7 +647,7 @@
     },
     "/notifications/{notificationId}": {
       "schema": { "$ref": "#/entities/AppNotification" },
-      "description": "Partner-scoped persisted notifications."
+      "description": "Partner and supervisor scoped persisted notifications."
     },
     "/auditLogs/{logId}": {
       "schema": { "$ref": "#/entities/AuditLog" },

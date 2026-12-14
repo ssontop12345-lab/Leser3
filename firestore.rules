@@ -37,9 +37,9 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/salesPartners/$(request.auth.uid));
     }
 
-    function isActiveRegisteredPartner() {
-      return isRegisteredPartner()
-        && get(/databases/$(database)/documents/salesPartners/$(request.auth.uid)).data.status == 'active';
+    function isRegisteredSupervisor() {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/recruitmentSupervisors/$(request.auth.uid));
     }
 
     function isValidAdminDoc(data) {
@@ -66,7 +66,12 @@ service cloud.firestore {
 
     function isValidPartnerPublic(data) {
       return data.keys().hasAll(['uid', 'displayName', 'slug', 'code', 'status', 'visits', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'displayName', 'slug', 'code', 'gov', 'avatar', 'status', 'referredByUid', 'visits', 'inviteVisits', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'slug', 'code', 'gov', 'avatar', 'status',
+          'referredByUid', 'supervisorUid', 'supervisorCode',
+          'firstDeliveredAt', 'lastActivityAt', 'supervisorDeliveredCount', 'supervisorEarnedTotal',
+          'visits', 'inviteVisits', 'createdAt', 'updatedAt'
+        ])
         && isValidId(data.uid)
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
         && data.slug is string && data.slug.size() >= 2 && data.slug.size() <= 80 && data.slug.matches('^[a-zA-Z0-9_\\-]+$')
@@ -77,6 +82,12 @@ service cloud.firestore {
         && (!data.keys().hasAny(['gov']) || (data.gov is string && data.gov.size() <= 60))
         && (!data.keys().hasAny(['avatar']) || (data.avatar is string && data.avatar.size() <= 600))
         && (!data.keys().hasAny(['referredByUid']) || data.referredByUid == null || isValidId(data.referredByUid))
+        && (!data.keys().hasAny(['supervisorUid']) || data.supervisorUid == null || isValidId(data.supervisorUid))
+        && (!data.keys().hasAny(['supervisorCode']) || data.supervisorCode == null || (data.supervisorCode is string && data.supervisorCode.size() >= 3 && data.supervisorCode.size() <= 40))
+        && (!data.keys().hasAny(['firstDeliveredAt']) || data.firstDeliveredAt == null || data.firstDeliveredAt is timestamp)
+        && (!data.keys().hasAny(['lastActivityAt']) || data.lastActivityAt == null || data.lastActivityAt is timestamp)
+        && (!data.keys().hasAny(['supervisorDeliveredCount']) || (data.supervisorDeliveredCount is number && data.supervisorDeliveredCount >= 0))
+        && (!data.keys().hasAny(['supervisorEarnedTotal']) || (data.supervisorEarnedTotal is number && data.supervisorEarnedTotal >= 0))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -89,9 +100,9 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'uid', 'displayName', 'email', 'phone', 'gov', 'avatar', 'slug', 'code',
-          'referredByUid', 'status', 'role', 'visits', 'inviteVisits', 'onboardingCompleted',
-          'balanceDue', 'balancePending', 'balancePaid', 'pointsBalance',
-          'rewardClaimedTotal', 'createdAt', 'updatedAt'
+          'referredByUid', 'supervisorUid', 'supervisorCode', 'status', 'role', 'visits',
+          'inviteVisits', 'onboardingCompleted', 'balanceDue', 'balancePending', 'balancePaid',
+          'pointsBalance', 'rewardClaimedTotal', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.uid)
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
@@ -102,6 +113,8 @@ service cloud.firestore {
         && data.slug is string && data.slug.size() >= 2 && data.slug.size() <= 80 && data.slug.matches('^[a-zA-Z0-9_\\-]+$')
         && data.code is string && data.code.size() >= 3 && data.code.size() <= 40 && data.code.matches('^[a-zA-Z0-9_\\-]+$')
         && (!data.keys().hasAny(['referredByUid']) || data.referredByUid == null || isValidId(data.referredByUid))
+        && (!data.keys().hasAny(['supervisorUid']) || data.supervisorUid == null || isValidId(data.supervisorUid))
+        && (!data.keys().hasAny(['supervisorCode']) || data.supervisorCode == null || (data.supervisorCode is string && data.supervisorCode.size() >= 3 && data.supervisorCode.size() <= 40))
         && isValidPartnerStatus(data.status)
         && data.role == 'partner'
         && data.visits is number && data.visits >= 0
@@ -113,6 +126,226 @@ service cloud.firestore {
         && data.pointsBalance is number && data.pointsBalance >= 0
         && data.rewardClaimedTotal is number && data.rewardClaimedTotal >= 0
         && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSupervisorPublic(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'code', 'status', 'linkActive', 'linkVisits', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'code', 'status', 'linkActive', 'linkVisits', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.code is string && data.code.size() >= 3 && data.code.size() <= 40 && data.code.matches('^[a-zA-Z0-9_\\-]+$')
+        && isValidPartnerStatus(data.status)
+        && data.linkActive is bool
+        && data.linkVisits is number && data.linkVisits >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRecruitmentSupervisor(data) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'email', 'code', 'status', 'linkActive',
+          'linkVisits', 'recruitsCount', 'deliveredOrdersCount',
+          'balanceDue', 'balancePending', 'balancePaid', 'reversedTotal',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'code', 'role', 'inviteId', 'status', 'linkActive',
+          'linkVisits', 'recruitsCount', 'deliveredOrdersCount',
+          'balanceDue', 'balancePending', 'balancePaid', 'reversedTotal',
+          'assignedBy', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.code is string && data.code.size() >= 3 && data.code.size() <= 40 && data.code.matches('^[a-zA-Z0-9_\\-]+$')
+        && (!data.keys().hasAny(['role']) || data.role == 'supervisor')
+        && (!data.keys().hasAny(['inviteId']) || data.inviteId == null || isValidId(data.inviteId))
+        && isValidPartnerStatus(data.status)
+        && data.linkActive is bool
+        && data.linkVisits is number && data.linkVisits >= 0
+        && data.recruitsCount is number && data.recruitsCount >= 0
+        && data.deliveredOrdersCount is number && data.deliveredOrdersCount >= 0
+        && data.balanceDue is number && data.balanceDue >= 0
+        && data.balancePending is number && data.balancePending >= 0
+        && data.balancePaid is number && data.balancePaid >= 0
+        && data.reversedTotal is number && data.reversedTotal >= 0
+        && (!data.keys().hasAny(['assignedBy']) || data.assignedBy == null || (data.assignedBy is string && data.assignedBy.size() <= 160))
+        && (!data.keys().hasAny(['notes']) || data.notes == null || (data.notes is string && data.notes.size() <= 400))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSupervisorInvitePublic(data) {
+      return data.keys().hasAll([
+          'label', 'revoked', 'emailRestricted', 'maxUses', 'usedCount', 'expiresAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'label', 'revoked', 'emailRestricted', 'maxUses', 'usedCount', 'expiresAt', 'createdAt', 'updatedAt'
+        ])
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 140
+        && data.revoked is bool
+        && data.emailRestricted is bool
+        && data.maxUses is int && data.maxUses >= 1 && data.maxUses <= 100
+        && data.usedCount is int && data.usedCount >= 0 && data.usedCount <= data.maxUses
+        && data.expiresAt is timestamp
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSupervisorInvite(data) {
+      return data.keys().hasAll([
+          'label', 'revoked', 'maxUses', 'usedCount', 'expiresAt', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'label', 'restrictedEmail', 'codePrefix', 'notes', 'revoked',
+          'maxUses', 'usedCount', 'expiresAt', 'createdBy',
+          'lastUsedByUid', 'lastUsedByEmail', 'lastUsedByName', 'lastUsedAt',
+          'uses', 'createdAt', 'updatedAt'
+        ])
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 140
+        && (!data.keys().hasAny(['restrictedEmail']) || data.restrictedEmail == null || (data.restrictedEmail is string && data.restrictedEmail.size() <= 160))
+        && (!data.keys().hasAny(['codePrefix']) || data.codePrefix == null || (data.codePrefix is string && data.codePrefix.size() <= 20))
+        && (!data.keys().hasAny(['notes']) || data.notes == null || (data.notes is string && data.notes.size() <= 400))
+        && data.revoked is bool
+        && data.maxUses is int && data.maxUses >= 1 && data.maxUses <= 100
+        && data.usedCount is int && data.usedCount >= 0 && data.usedCount <= data.maxUses
+        && data.expiresAt is timestamp
+        && data.createdBy is string && data.createdBy.size() >= 3 && data.createdBy.size() <= 160
+        && (!data.keys().hasAny(['lastUsedByUid']) || data.lastUsedByUid == null || isValidId(data.lastUsedByUid))
+        && (!data.keys().hasAny(['lastUsedByEmail']) || data.lastUsedByEmail == null || (data.lastUsedByEmail is string && data.lastUsedByEmail.size() <= 160))
+        && (!data.keys().hasAny(['lastUsedByName']) || data.lastUsedByName == null || (data.lastUsedByName is string && data.lastUsedByName.size() <= 120))
+        && (!data.keys().hasAny(['lastUsedAt']) || data.lastUsedAt == null || data.lastUsedAt is timestamp)
+        && (!data.keys().hasAny(['uses']) || (data.uses is list && data.uses.size() <= 100))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isEligibleForInviteRedemption(inviteData) {
+      return inviteData.revoked == false
+        && inviteData.usedCount < inviteData.maxUses
+        && request.time < inviteData.expiresAt
+        && (
+          !inviteData.keys().hasAny(['restrictedEmail'])
+          || inviteData.restrictedEmail == null
+          || (
+            request.auth.token.email is string
+            && inviteData.restrictedEmail.lower() == request.auth.token.email.lower()
+          )
+        );
+    }
+
+    function isValidRecruitmentReferral(data) {
+      return data.keys().hasAll(['partnerUid', 'partnerName', 'supervisorUid', 'supervisorCode', 'source', 'joinedAt', 'updatedAt'])
+        && data.keys().hasOnly(['partnerUid', 'partnerName', 'supervisorUid', 'supervisorCode', 'source', 'overrideReason', 'assignedBy', 'joinedAt', 'updatedAt'])
+        && isValidId(data.partnerUid)
+        && data.partnerName is string && data.partnerName.size() >= 1 && data.partnerName.size() <= 120
+        && isValidId(data.supervisorUid)
+        && data.supervisorCode is string && data.supervisorCode.size() >= 3 && data.supervisorCode.size() <= 40
+        && data.source in ['link', 'admin_override']
+        && (!data.keys().hasAny(['overrideReason']) || data.overrideReason == null || (data.overrideReason is string && data.overrideReason.size() <= 300))
+        && (!data.keys().hasAny(['assignedBy']) || data.assignedBy == null || (data.assignedBy is string && data.assignedBy.size() <= 160))
+        && data.joinedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReferralAttempt(data) {
+      return data.keys().hasAll(['supervisorCode', 'reason', 'createdAt'])
+        && data.keys().hasOnly(['supervisorUid', 'supervisorCode', 'candidateUid', 'candidateEmail', 'reason', 'existingSupervisorUid', 'createdAt'])
+        && (!data.keys().hasAny(['supervisorUid']) || data.supervisorUid == null || isValidId(data.supervisorUid))
+        && data.supervisorCode is string && data.supervisorCode.size() >= 1 && data.supervisorCode.size() <= 60
+        && (!data.keys().hasAny(['candidateUid']) || data.candidateUid == null || isValidId(data.candidateUid))
+        && (!data.keys().hasAny(['candidateEmail']) || data.candidateEmail == null || (data.candidateEmail is string && data.candidateEmail.size() <= 160))
+        && data.reason in ['not_found', 'supervisor_paused', 'link_disabled', 'self_referral', 'already_registered', 'conflict_existing_attribution', 'existing_partner_invite_conflict']
+        && (!data.keys().hasAny(['existingSupervisorUid']) || data.existingSupervisorUid == null || isValidId(data.existingSupervisorUid))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidFunnelEvent(data) {
+      return data.keys().hasAll(['supervisorUid', 'stage', 'actorKey', 'createdAt'])
+        && data.keys().hasOnly(['supervisorUid', 'stage', 'actorKey', 'partnerUid', 'createdAt'])
+        && isValidId(data.supervisorUid)
+        && data.stage in [
+          'link_open', 'landing_view', 'cta_click', 'signup_start', 'signup_complete',
+          'dashboard_visit', 'marketing_view', 'first_order_created', 'first_order_delivered'
+        ]
+        && isValidId(data.actorKey)
+        && (!data.keys().hasAny(['partnerUid']) || data.partnerUid == null || isValidId(data.partnerUid))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidRecruitmentAsset(data) {
+      return data.keys().hasAll(['title', 'category', 'active', 'sortOrder', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'title', 'description', 'category', 'subTag', 'body', 'mediaUrl', 'videoUrl',
+          'storagePath', 'storageSizeBytes', 'mimeType', 'fileName', 'fileFormat',
+          'fileSizeLabel', 'ratio', 'active', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && (!data.keys().hasAny(['description']) || data.description == null || (data.description is string && data.description.size() <= 400))
+        && data.category in ['copy', 'script', 'image', 'video', 'reply', 'onboarding']
+        && (!data.keys().hasAny(['subTag']) || data.subTag == null || (data.subTag is string && data.subTag.size() <= 60))
+        && (!data.keys().hasAny(['body']) || data.body == null || (data.body is string && data.body.size() <= 2000))
+        && (!data.keys().hasAny(['mediaUrl']) || data.mediaUrl == null || (data.mediaUrl is string && data.mediaUrl.size() <= 300000))
+        && (!data.keys().hasAny(['videoUrl']) || data.videoUrl == null || (data.videoUrl is string && data.videoUrl.size() <= 2000))
+        && (!data.keys().hasAny(['storagePath']) || data.storagePath == null || (data.storagePath is string && data.storagePath.size() <= 300))
+        && (!data.keys().hasAny(['storageSizeBytes']) || data.storageSizeBytes == null || (data.storageSizeBytes is number && data.storageSizeBytes >= 0 && data.storageSizeBytes <= 26214400))
+        && (!data.keys().hasAny(['mimeType']) || data.mimeType == null || (data.mimeType is string && data.mimeType.size() <= 80))
+        && (!data.keys().hasAny(['fileName']) || data.fileName == null || (data.fileName is string && data.fileName.size() <= 160))
+        && (!data.keys().hasAny(['fileFormat']) || data.fileFormat == null || (data.fileFormat is string && data.fileFormat.size() <= 24))
+        && (!data.keys().hasAny(['fileSizeLabel']) || data.fileSizeLabel == null || (data.fileSizeLabel is string && data.fileSizeLabel.size() <= 40))
+        && (!data.keys().hasAny(['ratio']) || data.ratio == null || (data.ratio is string && data.ratio.size() <= 20))
+        && data.active is bool
+        && data.sortOrder is number
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSupervisorTrainingMaterial(data) {
+      return data.keys().hasAll(['title', 'track', 'kind', 'active', 'sortOrder', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'title', 'description', 'track', 'kind', 'lessonRef', 'body', 'mediaUrl', 'videoUrl',
+          'storagePath', 'storageSizeBytes', 'mimeType', 'fileName', 'fileFormat',
+          'fileSizeLabel', 'durationLabel', 'active', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && (!data.keys().hasAny(['description']) || data.description == null || (data.description is string && data.description.size() <= 400))
+        && data.track in ['start_here', 'grow_team']
+        && data.kind in ['video', 'image', 'text']
+        && (!data.keys().hasAny(['lessonRef']) || data.lessonRef == null || (data.lessonRef is string && data.lessonRef.size() <= 40))
+        && (!data.keys().hasAny(['body']) || data.body == null || (data.body is string && data.body.size() <= 4000))
+        && (!data.keys().hasAny(['mediaUrl']) || data.mediaUrl == null || (data.mediaUrl is string && data.mediaUrl.size() <= 300000))
+        && (!data.keys().hasAny(['videoUrl']) || data.videoUrl == null || (data.videoUrl is string && data.videoUrl.size() <= 2000))
+        && (!data.keys().hasAny(['storagePath']) || data.storagePath == null || (data.storagePath is string && data.storagePath.size() <= 300))
+        && (!data.keys().hasAny(['storageSizeBytes']) || data.storageSizeBytes == null || (data.storageSizeBytes is number && data.storageSizeBytes >= 0 && data.storageSizeBytes <= 26214400))
+        && (!data.keys().hasAny(['mimeType']) || data.mimeType == null || (data.mimeType is string && data.mimeType.size() <= 80))
+        && (!data.keys().hasAny(['fileName']) || data.fileName == null || (data.fileName is string && data.fileName.size() <= 160))
+        && (!data.keys().hasAny(['fileFormat']) || data.fileFormat == null || (data.fileFormat is string && data.fileFormat.size() <= 24))
+        && (!data.keys().hasAny(['fileSizeLabel']) || data.fileSizeLabel == null || (data.fileSizeLabel is string && data.fileSizeLabel.size() <= 40))
+        && (!data.keys().hasAny(['durationLabel']) || data.durationLabel == null || (data.durationLabel is string && data.durationLabel.size() <= 40))
+        && data.active is bool
+        && data.sortOrder is number
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSupervisorTrainingProgress(data) {
+      return data.keys().hasAll(['uid', 'welcomeSeen', 'completedLessonIds', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'welcomeSeen', 'completedLessonIds', 'lastLessonId',
+          'startedAt', 'completedAt', 'seenCommissionSupervisor',
+          'seenTrainingVersion', 'seenMaterialCount', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.welcomeSeen is bool
+        && data.completedLessonIds is list
+        && data.completedLessonIds.size() <= 20
+        && (!data.keys().hasAny(['lastLessonId']) || data.lastLessonId == null || (data.lastLessonId is string && data.lastLessonId.size() <= 40))
+        && (!data.keys().hasAny(['startedAt']) || data.startedAt == null || data.startedAt is timestamp)
+        && (!data.keys().hasAny(['completedAt']) || data.completedAt == null || data.completedAt is timestamp)
+        && (!data.keys().hasAny(['seenCommissionSupervisor']) || data.seenCommissionSupervisor == null || (data.seenCommissionSupervisor is number && data.seenCommissionSupervisor >= 0))
+        && (!data.keys().hasAny(['seenTrainingVersion']) || data.seenTrainingVersion == null || (data.seenTrainingVersion is number && data.seenTrainingVersion >= 0))
+        && (!data.keys().hasAny(['seenMaterialCount']) || data.seenMaterialCount == null || (data.seenMaterialCount is number && data.seenMaterialCount >= 0))
         && data.updatedAt is timestamp;
     }
 
@@ -137,10 +370,10 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'orderCode', 'customerName', 'customerPhone', 'altPhone', 'gov', 'area', 'landmark',
           'note', 'qty', 'unitPrice', 'shippingFee', 'totalAmount', 'status',
-          'sourceType', 'sourceLabel', 'sourceCode', 'partnerId', 'inviterUid',
+          'sourceType', 'sourceLabel', 'sourceCode', 'partnerId', 'inviterUid', 'supervisorUid',
           'isManualOrder', 'createdByUid', 'createdByName', 'statusHistory',
-          'commissionSettled', 'settledPersonalAmount', 'settledTeamAmount', 'pointsAwarded',
-          'clientRequestId', 'createdAt', 'updatedAt'
+          'commissionSettled', 'settledPersonalAmount', 'settledTeamAmount', 'settledSupervisorAmount',
+          'pointsAwarded', 'clientRequestId', 'createdAt', 'updatedAt'
         ])
         && data.orderCode is string && data.orderCode.size() >= 4 && data.orderCode.size() <= 40
         && data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 120
@@ -160,6 +393,8 @@ service cloud.firestore {
         && data.sourceCode is string && data.sourceCode.size() >= 1 && data.sourceCode.size() <= 60
         && (!('partnerId' in data) || data.partnerId == null || isValidId(data.partnerId))
         && (!('inviterUid' in data) || data.inviterUid == null || isValidId(data.inviterUid))
+        && (!('supervisorUid' in data) || data.supervisorUid == null || isValidId(data.supervisorUid))
+        && (!('supervisorUid' in data) || data.supervisorUid == null || !('inviterUid' in data) || data.inviterUid == null)
         && (!('isManualOrder' in data) || data.isManualOrder is bool)
         && (!('createdByUid' in data) || data.createdByUid == null || isValidId(data.createdByUid))
         && (!('createdByName' in data) || data.createdByName == null || (data.createdByName is string && data.createdByName.size() <= 120))
@@ -172,6 +407,7 @@ service cloud.firestore {
         && data.commissionSettled == false
         && data.settledPersonalAmount == 0
         && data.settledTeamAmount == 0
+        && (!('settledSupervisorAmount' in data) || data.settledSupervisorAmount == 0)
         && data.pointsAwarded == 0
         && (!('clientRequestId' in data) || data.clientRequestId == null || (data.clientRequestId is string && data.clientRequestId.size() >= 6 && data.clientRequestId.size() <= 80))
         && data.createdAt is timestamp
@@ -189,12 +425,12 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'orderCode', 'customerName', 'customerPhone', 'altPhone', 'gov', 'area', 'landmark',
           'note', 'qty', 'unitPrice', 'shippingFee', 'totalAmount', 'status',
-          'sourceType', 'sourceLabel', 'sourceCode', 'partnerId', 'inviterUid',
+          'sourceType', 'sourceLabel', 'sourceCode', 'partnerId', 'inviterUid', 'supervisorUid',
           'isManualOrder', 'createdByUid', 'createdByName', 'statusHistory',
           'duplicatePhoneFlag', 'duplicateCount', 'adminNote',
           'sourceCorrectedAt', 'sourceCorrectedBy', 'sourceCorrectionReason', 'lastStatusBy',
-          'commissionSettled', 'settledPersonalAmount', 'settledTeamAmount', 'pointsAwarded',
-          'clientRequestId', 'createdAt', 'updatedAt'
+          'commissionSettled', 'settledPersonalAmount', 'settledTeamAmount', 'settledSupervisorAmount',
+          'pointsAwarded', 'clientRequestId', 'createdAt', 'updatedAt'
         ])
         && data.orderCode is string && data.orderCode.size() >= 4 && data.orderCode.size() <= 40
         && data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 120
@@ -214,6 +450,8 @@ service cloud.firestore {
         && data.sourceCode is string && data.sourceCode.size() >= 1 && data.sourceCode.size() <= 60
         && (!('partnerId' in data) || data.partnerId == null || isValidId(data.partnerId))
         && (!('inviterUid' in data) || data.inviterUid == null || isValidId(data.inviterUid))
+        && (!('supervisorUid' in data) || data.supervisorUid == null || isValidId(data.supervisorUid))
+        && (!('supervisorUid' in data) || data.supervisorUid == null || !('inviterUid' in data) || data.inviterUid == null)
         && (!('isManualOrder' in data) || data.isManualOrder is bool)
         && (!('createdByUid' in data) || data.createdByUid == null || isValidId(data.createdByUid))
         && (!('createdByName' in data) || data.createdByName == null || (data.createdByName is string && data.createdByName.size() <= 120))
@@ -233,6 +471,7 @@ service cloud.firestore {
         && data.commissionSettled is bool
         && data.settledPersonalAmount is number && data.settledPersonalAmount >= 0
         && data.settledTeamAmount is number && data.settledTeamAmount >= 0
+        && (!('settledSupervisorAmount' in data) || (data.settledSupervisorAmount is number && data.settledSupervisorAmount >= 0))
         && data.pointsAwarded is number && data.pointsAwarded >= 0
         && (!('clientRequestId' in data) || data.clientRequestId == null || (data.clientRequestId is string && data.clientRequestId.size() >= 6 && data.clientRequestId.size() <= 80))
         && data.createdAt is timestamp
@@ -243,6 +482,7 @@ service cloud.firestore {
       return data.keys().hasAll(['partnerId', 'kind', 'amount', 'pointsDelta', 'reason', 'status', 'createdAt'])
         && data.keys().hasOnly([
           'orderId', 'orderCode', 'partnerId', 'sourcePartnerId', 'sourcePartnerName',
+          'orderQty', 'orderGov',
           'kind', 'amount', 'pointsDelta', 'reason', 'status', 'createdAt'
         ])
         && isValidId(data.partnerId)
@@ -250,7 +490,9 @@ service cloud.firestore {
         && (!data.keys().hasAny(['orderCode']) || data.orderCode == null || (data.orderCode is string && data.orderCode.size() <= 40))
         && (!data.keys().hasAny(['sourcePartnerId']) || data.sourcePartnerId == null || isValidId(data.sourcePartnerId))
         && (!data.keys().hasAny(['sourcePartnerName']) || data.sourcePartnerName == null || (data.sourcePartnerName is string && data.sourcePartnerName.size() <= 120))
-        && data.kind in ['personal_commission', 'team_commission', 'reward_payout', 'reversal']
+        && (!data.keys().hasAny(['orderQty']) || data.orderQty == null || (data.orderQty is int && data.orderQty >= 1 && data.orderQty <= 50))
+        && (!data.keys().hasAny(['orderGov']) || data.orderGov == null || (data.orderGov is string && data.orderGov.size() <= 60))
+        && data.kind in ['personal_commission', 'team_commission', 'supervisor_commission', 'supervisor_reversal', 'reward_payout', 'reversal']
         && data.amount is number
         && data.pointsDelta is number
         && data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 240
@@ -264,7 +506,7 @@ service cloud.firestore {
           'cardHolder', 'cardLast4', 'maskedCard', 'status', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'partnerId', 'partnerName', 'amount', 'method',
+          'partnerId', 'partnerName', 'recipientType', 'amount', 'method',
           'cardHolder', 'cardLast4', 'maskedCard', 'status',
           'transferRef', 'adminNote', 'executedAt',
           'cardIssueFlag', 'cardCorrectionNote', 'cardUpdatedAt',
@@ -272,6 +514,7 @@ service cloud.firestore {
         ])
         && isValidId(data.partnerId)
         && data.partnerName is string && data.partnerName.size() >= 1 && data.partnerName.size() <= 120
+        && (!data.keys().hasAny(['recipientType']) || data.recipientType == null || data.recipientType in ['partner', 'supervisor'])
         && data.amount is number && data.amount > 0 && data.amount <= 50000000
         && data.method == 'mastercard'
         && data.cardHolder is string && data.cardHolder.size() >= 2 && data.cardHolder.size() <= 120
@@ -342,7 +585,11 @@ service cloud.firestore {
       return data.keys().hasAll(['partnerId', 'type', 'title', 'body', 'linkTo', 'eventKey', 'read', 'createdAt'])
         && data.keys().hasOnly(['partnerId', 'type', 'title', 'body', 'linkTo', 'eventKey', 'read', 'createdAt'])
         && isValidId(data.partnerId)
-        && data.type in ['team_join', 'new_order', 'order_status', 'order_delivered', 'commission_credited', 'payout_updated', 'reward_reviewed', 'marketing_published']
+        && data.type in [
+          'team_join', 'new_order', 'order_status', 'order_delivered',
+          'commission_credited', 'payout_updated', 'reward_reviewed', 'marketing_published',
+          'supervisor_recruit_joined', 'supervisor_commission_credited', 'supervisor_payout_updated'
+        ]
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
         && data.body is string && data.body.size() >= 1 && data.body.size() <= 400
         && data.linkTo is string && data.linkTo.size() >= 1 && data.linkTo.size() <= 120
@@ -392,7 +639,7 @@ service cloud.firestore {
 
     match /partnerPublic/{uid} {
       allow get: if isValidId(uid);
-      allow list: if resource.data.status == 'active' || isAdmin();
+      allow list: if resource.data.status == 'active' || isAdmin() || (isSignedIn() && resource.data.supervisorUid == request.auth.uid);
       allow create: if isVerifiedUser()
         && isValidId(uid)
         && isOwner(uid)
@@ -401,8 +648,11 @@ service cloud.firestore {
         && incoming().status == 'active'
         && incoming().visits == 0
         && (!incoming().keys().hasAny(['inviteVisits']) || incoming().inviteVisits == 0)
+        && (!incoming().keys().hasAny(['supervisorDeliveredCount']) || incoming().supervisorDeliveredCount == 0)
+        && (!incoming().keys().hasAny(['supervisorEarnedTotal']) || incoming().supervisorEarnedTotal == 0)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
+        && !exists(/databases/$(database)/documents/recruitmentSupervisors/$(uid))
         && existsAfter(/databases/$(database)/documents/salesPartners/$(uid));
       allow update: if isValidId(uid) && isValidPartnerPublic(incoming()) && (
         isAdmin() ||
@@ -412,9 +662,7 @@ service cloud.firestore {
           && incoming().slug == existing().slug
           && incoming().code == existing().code
           && incoming().status == existing().status
-          && incoming().referredByUid == existing().referredByUid
           && incoming().visits == existing().visits
-          && (!incoming().keys().hasAny(['inviteVisits']) || !existing().keys().hasAny(['inviteVisits']) || incoming().inviteVisits == existing().inviteVisits)
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time) ||
         (existing().status == 'active'
@@ -461,11 +709,26 @@ service cloud.firestore {
         && incoming().rewardClaimedTotal == 0
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
+        && !exists(/databases/$(database)/documents/recruitmentSupervisors/$(uid))
         && existsAfter(/databases/$(database)/documents/partnerPublic/$(uid))
-        && (!incoming().keys().hasAny(['referredByUid']) || incoming().referredByUid == null || (
-          incoming().referredByUid != uid &&
-          get(/databases/$(database)/documents/partnerPublic/$(incoming().referredByUid)).data.status == 'active'
-        ));
+        && (
+          (incoming().keys().hasAny(['supervisorUid']) && incoming().supervisorUid != null)
+            ? (
+                (!incoming().keys().hasAny(['referredByUid']) || incoming().referredByUid == null)
+                && incoming().supervisorUid != uid
+                && get(/databases/$(database)/documents/supervisorPublic/$(incoming().supervisorUid)).data.status == 'active'
+                && get(/databases/$(database)/documents/supervisorPublic/$(incoming().supervisorUid)).data.linkActive == true
+                && existsAfter(/databases/$(database)/documents/recruitmentReferrals/$(uid))
+              )
+            : (
+                !incoming().keys().hasAny(['referredByUid'])
+                || incoming().referredByUid == null
+                || (
+                  incoming().referredByUid != uid
+                  && get(/databases/$(database)/documents/partnerPublic/$(incoming().referredByUid)).data.status == 'active'
+                )
+              )
+        );
       allow update: if isValidId(uid) && isValidSalesPartner(incoming()) && (
         isAdmin() ||
         (isVerifiedUser() && isOwner(uid)
@@ -474,11 +737,9 @@ service cloud.firestore {
           && incoming().email == existing().email
           && incoming().slug == existing().slug
           && incoming().code == existing().code
-          && incoming().referredByUid == existing().referredByUid
           && incoming().role == existing().role
           && incoming().status == existing().status
           && incoming().visits == existing().visits
-          && (!incoming().keys().hasAny(['inviteVisits']) || !existing().keys().hasAny(['inviteVisits']) || incoming().inviteVisits == existing().inviteVisits)
           && incoming().balanceDue == existing().balanceDue
           && incoming().balancePending == existing().balancePending
           && incoming().balancePaid == existing().balancePaid
@@ -487,6 +748,263 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time)
       );
+      allow delete: if false;
+    }
+
+    match /supervisorPublic/{uid} {
+      allow get: if isValidId(uid);
+      allow list: if resource.data.status == 'active' || isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isValidId(uid)
+        && isValidSupervisorPublic(incoming())
+        && incoming().uid == uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && !exists(/databases/$(database)/documents/salesPartners/$(uid))
+        && (
+          isAdmin() ||
+          (
+            isVerifiedUser()
+            && isOwner(uid)
+            && incoming().status == 'active'
+            && incoming().linkActive == true
+            && incoming().linkVisits == 0
+            && existsAfter(/databases/$(database)/documents/recruitmentSupervisors/$(uid))
+            && getAfter(/databases/$(database)/documents/recruitmentSupervisors/$(uid)).data.uid == uid
+          )
+        );
+      allow update: if isValidId(uid) && isValidSupervisorPublic(incoming()) && (
+        isAdmin() ||
+        (existing().status == 'active'
+          && existing().linkActive == true
+          && incoming().diff(existing()).affectedKeys().hasOnly(['linkVisits', 'updatedAt'])
+          && incoming().linkVisits == existing().linkVisits + 1
+          && incoming().uid == existing().uid
+          && incoming().displayName == existing().displayName
+          && incoming().code == existing().code
+          && incoming().status == existing().status
+          && incoming().linkActive == existing().linkActive
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time)
+      );
+      allow delete: if false;
+    }
+
+    match /recruitmentSupervisors/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isValidId(uid)
+        && isValidRecruitmentSupervisor(incoming())
+        && incoming().uid == uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && !exists(/databases/$(database)/documents/salesPartners/$(uid))
+        && (
+          isAdmin() ||
+          (
+            isVerifiedUser()
+            && isOwner(uid)
+            && (request.auth.token.email is string && incoming().email.lower() == request.auth.token.email.lower())
+            && incoming().role == 'supervisor'
+            && incoming().status == 'active'
+            && incoming().linkActive == true
+            && incoming().linkVisits == 0
+            && incoming().recruitsCount == 0
+            && incoming().deliveredOrdersCount == 0
+            && incoming().balanceDue == 0
+            && incoming().balancePending == 0
+            && incoming().balancePaid == 0
+            && incoming().reversedTotal == 0
+            && incoming().keys().hasAny(['inviteId'])
+            && incoming().inviteId != null
+            && isValidId(incoming().inviteId)
+            && isEligibleForInviteRedemption(get(/databases/$(database)/documents/supervisorInvites/$(incoming().inviteId)).data)
+            && getAfter(/databases/$(database)/documents/supervisorInvites/$(incoming().inviteId)).data.usedCount
+              == get(/databases/$(database)/documents/supervisorInvites/$(incoming().inviteId)).data.usedCount + 1
+            && existsAfter(/databases/$(database)/documents/supervisorPublic/$(uid))
+          )
+        );
+      allow update: if isValidId(uid) && isAdmin()
+        && isValidRecruitmentSupervisor(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /supervisorInvitePublic/{inviteId} {
+      allow get: if isValidId(inviteId);
+      allow list: if isAdmin();
+      allow create: if isValidId(inviteId) && isAdmin()
+        && isValidSupervisorInvitePublic(incoming())
+        && incoming().usedCount == 0
+        && incoming().revoked == false
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(inviteId) && isValidSupervisorInvitePublic(incoming()) && (
+        (isAdmin()
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time) ||
+        (!isAdmin()
+          && isVerifiedUser()
+          && !exists(/databases/$(database)/documents/salesPartners/$(request.auth.uid))
+          && !exists(/databases/$(database)/documents/recruitmentSupervisors/$(request.auth.uid))
+          && existing().revoked == false
+          && existing().usedCount < existing().maxUses
+          && request.time < existing().expiresAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['usedCount', 'updatedAt'])
+          && incoming().usedCount == existing().usedCount + 1
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/recruitmentSupervisors/$(request.auth.uid))
+          && getAfter(/databases/$(database)/documents/recruitmentSupervisors/$(request.auth.uid)).data.inviteId == inviteId
+          && getAfter(/databases/$(database)/documents/supervisorInvites/$(inviteId)).data.usedCount == existing().usedCount + 1)
+      );
+      allow delete: if false;
+    }
+
+    match /supervisorInvites/{inviteId} {
+      allow get: if isValidId(inviteId) && (
+        isAdmin() ||
+        (
+          isVerifiedUser()
+          && resource != null
+          && (
+            !resource.data.keys().hasAny(['restrictedEmail'])
+            || resource.data.restrictedEmail == null
+            || (request.auth.token.email is string && resource.data.restrictedEmail.lower() == request.auth.token.email.lower())
+          )
+        )
+      );
+      allow list: if isAdmin();
+      allow create: if isValidId(inviteId) && isAdmin()
+        && isValidSupervisorInvite(incoming())
+        && incoming().usedCount == 0
+        && incoming().revoked == false
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(inviteId) && isValidSupervisorInvite(incoming()) && (
+        (isAdmin()
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time) ||
+        (!isAdmin()
+          && isVerifiedUser()
+          && !exists(/databases/$(database)/documents/salesPartners/$(request.auth.uid))
+          && !exists(/databases/$(database)/documents/recruitmentSupervisors/$(request.auth.uid))
+          && isEligibleForInviteRedemption(existing())
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'usedCount', 'lastUsedByUid', 'lastUsedByEmail', 'lastUsedByName', 'lastUsedAt', 'uses', 'updatedAt'
+          ])
+          && incoming().usedCount == existing().usedCount + 1
+          && incoming().lastUsedByUid == request.auth.uid
+          && incoming().lastUsedAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/recruitmentSupervisors/$(request.auth.uid))
+          && getAfter(/databases/$(database)/documents/recruitmentSupervisors/$(request.auth.uid)).data.inviteId == inviteId
+          && getAfter(/databases/$(database)/documents/supervisorInvitePublic/$(inviteId)).data.usedCount == existing().usedCount + 1)
+      );
+      allow delete: if false;
+    }
+
+    match /recruitmentReferrals/{partnerUid} {
+      allow get: if isValidId(partnerUid) && (
+        isAdmin() || (isSignedIn() && (existing().supervisorUid == request.auth.uid || existing().partnerUid == request.auth.uid))
+      );
+      allow list: if isAdmin() || (isSignedIn() && (resource.data.supervisorUid == request.auth.uid || resource.data.partnerUid == request.auth.uid));
+      allow create: if isValidId(partnerUid)
+        && isValidRecruitmentReferral(incoming())
+        && incoming().joinedAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isVerifiedUser()
+            && partnerUid == request.auth.uid
+            && incoming().partnerUid == request.auth.uid
+            && incoming().source == 'link'
+            && incoming().supervisorUid != request.auth.uid
+            && existsAfter(/databases/$(database)/documents/salesPartners/$(request.auth.uid))
+            && getAfter(/databases/$(database)/documents/salesPartners/$(request.auth.uid)).data.supervisorUid == incoming().supervisorUid
+          )
+        );
+      allow update: if isValidId(partnerUid) && isAdmin()
+        && isValidRecruitmentReferral(incoming())
+        && incoming().partnerUid == existing().partnerUid
+        && incoming().joinedAt == existing().joinedAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /recruitmentReferralAttempts/{attemptId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(attemptId)
+        && isValidReferralAttempt(incoming())
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /recruitmentFunnelEvents/{eventId} {
+      allow get: if isValidId(eventId) && (
+        isAdmin() || (isSignedIn() && existing().supervisorUid == request.auth.uid)
+      );
+      allow list: if isAdmin() || (isSignedIn() && resource.data.supervisorUid == request.auth.uid);
+      allow create: if isValidId(eventId)
+        && isValidFunnelEvent(incoming())
+        && incoming().createdAt == request.time
+        && (
+          isAdmin()
+          || (incoming().stage in ['link_open', 'landing_view', 'cta_click', 'signup_start'])
+          || (
+            isVerifiedUser()
+            && incoming().keys().hasAny(['partnerUid'])
+            && incoming().partnerUid == request.auth.uid
+            && incoming().stage in ['signup_complete', 'dashboard_visit', 'marketing_view', 'first_order_created']
+          )
+          || (
+            incoming().stage == 'first_order_created'
+            && incoming().keys().hasAny(['partnerUid'])
+            && incoming().partnerUid != null
+            && get(/databases/$(database)/documents/partnerPublic/$(incoming().partnerUid)).data.supervisorUid == incoming().supervisorUid
+          )
+        );
+      allow update, delete: if false;
+    }
+
+    match /recruitmentAssets/{assetId} {
+      allow get: if isValidId(assetId) && (isAdmin() || (isRegisteredSupervisor() && existing().active == true));
+      allow list: if isAdmin() || (isRegisteredSupervisor() && resource.data.active == true);
+      allow create: if isValidId(assetId) && isAdmin() && isValidRecruitmentAsset(incoming())
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(assetId) && isAdmin() && isValidRecruitmentAsset(incoming())
+        && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(assetId) && isAdmin();
+    }
+
+    match /supervisorTrainingMaterials/{materialId} {
+      allow get: if isValidId(materialId) && (isAdmin() || (isRegisteredSupervisor() && existing().active == true));
+      allow list: if isAdmin() || (isRegisteredSupervisor() && resource.data.active == true);
+      allow create: if isValidId(materialId) && isAdmin() && isValidSupervisorTrainingMaterial(incoming())
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(materialId) && isAdmin() && isValidSupervisorTrainingMaterial(incoming())
+        && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(materialId) && isAdmin();
+    }
+
+    match /supervisorTrainingProgress/{uid} {
+      allow get: if isValidId(uid) && (isAdmin() || (isVerifiedUser() && isOwner(uid) && isRegisteredSupervisor()));
+      allow list: if isAdmin();
+      allow create: if isValidId(uid)
+        && isVerifiedUser()
+        && isOwner(uid)
+        && isRegisteredSupervisor()
+        && isValidSupervisorTrainingProgress(incoming())
+        && incoming().uid == uid
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(uid)
+        && isVerifiedUser()
+        && isOwner(uid)
+        && isRegisteredSupervisor()
+        && isValidSupervisorTrainingProgress(incoming())
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time;
       allow delete: if false;
     }
 
@@ -504,25 +1022,31 @@ service cloud.firestore {
         || isMatchingOrderPricing(data, get(/databases/$(database)/documents/systemSettings/public).data);
     }
 
-    function isMatchingActivePartnerDoc(partnerData, inviterUid) {
+    function isMatchingActivePartnerDoc(partnerData, inviterUid, supervisorUid) {
       return partnerData.status == 'active'
         && (
           inviterUid == null
           || ('referredByUid' in partnerData && inviterUid == partnerData.referredByUid)
+        )
+        && (
+          supervisorUid == null
+          || ('supervisorUid' in partnerData && supervisorUid == partnerData.supervisorUid)
         );
     }
 
-    function isActiveAttributedPartner(partnerId, inviterUid) {
+    function isActiveAttributedPartner(partnerId, inviterUid, supervisorUid) {
       return isMatchingActivePartnerDoc(
         get(/databases/$(database)/documents/partnerPublic/$(partnerId)).data,
-        inviterUid
+        inviterUid,
+        supervisorUid
       );
     }
 
-    function isValidManualPartnerDoc(uid, inviterUid) {
+    function isValidManualPartnerDoc(uid, inviterUid, supervisorUid) {
       return isMatchingActivePartnerDoc(
         get(/databases/$(database)/documents/salesPartners/$(uid)).data,
-        inviterUid
+        inviterUid,
+        supervisorUid
       );
     }
 
@@ -549,7 +1073,8 @@ service cloud.firestore {
                 incoming().createdByUid == request.auth.uid &&
                 isValidManualPartnerDoc(
                   request.auth.uid,
-                  'inviterUid' in incoming() ? incoming().inviterUid : null
+                  'inviterUid' in incoming() ? incoming().inviterUid : null,
+                  'supervisorUid' in incoming() ? incoming().supervisorUid : null
                 )
               )
             : (
@@ -557,10 +1082,14 @@ service cloud.firestore {
                 (!('createdByUid' in incoming()) || incoming().createdByUid == null) &&
                 (
                   (!('partnerId' in incoming()) || incoming().partnerId == null)
-                    ? (!('inviterUid' in incoming()) || incoming().inviterUid == null)
+                    ? (
+                        (!('inviterUid' in incoming()) || incoming().inviterUid == null)
+                        && (!('supervisorUid' in incoming()) || incoming().supervisorUid == null)
+                      )
                     : isActiveAttributedPartner(
                         incoming().partnerId,
-                        'inviterUid' in incoming() ? incoming().inviterUid : null
+                        'inviterUid' in incoming() ? incoming().inviterUid : null,
+                        'supervisorUid' in incoming() ? incoming().supervisorUid : null
                       )
                 )
               )
@@ -597,8 +1126,11 @@ service cloud.firestore {
         && (!incoming().keys().hasAny(['executedAt']) || incoming().executedAt == null)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && exists(/databases/$(database)/documents/salesPartners/$(request.auth.uid))
-        && get(/databases/$(database)/documents/salesPartners/$(request.auth.uid)).data.status == 'active';
+        && (
+          (incoming().keys().hasAny(['recipientType']) && incoming().recipientType == 'supervisor')
+            ? get(/databases/$(database)/documents/recruitmentSupervisors/$(request.auth.uid)).data.status == 'active'
+            : get(/databases/$(database)/documents/salesPartners/$(request.auth.uid)).data.status == 'active'
+        );
       allow update: if isValidId(requestId) && isValidPayoutRequest(incoming()) && (
         (isAdmin()
           && incoming().partnerId == existing().partnerId
@@ -638,7 +1170,6 @@ service cloud.firestore {
         && incoming().status == 'pending'
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && exists(/databases/$(database)/documents/salesPartners/$(request.auth.uid))
         && get(/databases/$(database)/documents/salesPartners/$(request.auth.uid)).data.status == 'active';
       allow update: if isValidId(requestId) && isAdmin() && isValidRewardRequest(incoming())
         && incoming().partnerId == existing().partnerId
@@ -675,6 +1206,12 @@ service cloud.firestore {
             && incoming().partnerId != request.auth.uid
             && existsAfter(/databases/$(database)/documents/salesPartners/$(request.auth.uid))
             && getAfter(/databases/$(database)/documents/salesPartners/$(request.auth.uid)).data.referredByUid == incoming().partnerId
+          ) ||
+          (
+            incoming().type == 'supervisor_recruit_joined'
+            && incoming().partnerId != request.auth.uid
+            && existsAfter(/databases/$(database)/documents/salesPartners/$(request.auth.uid))
+            && getAfter(/databases/$(database)/documents/salesPartners/$(request.auth.uid)).data.supervisorUid == incoming().partnerId
           )
         );
       allow update: if isValidId(notificationId) && isValidNotification(incoming()) && (

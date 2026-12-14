@@ -108,6 +108,11 @@ export function AdminSettingsPage() {
     privDraft.internalCost -
     progDraft.commissionPersonal -
     progDraft.commissionTeam;
+  const supervisorPartnerOrderProfit =
+    pubDraft.price -
+    privDraft.internalCost -
+    progDraft.commissionPersonal -
+    (progDraft.commissionSupervisor ?? 5000);
 
   return (
     <div className="space-y-6">
@@ -453,6 +458,30 @@ export function AdminSettingsPage() {
                     ٠ د.ع — السحب مفتوح لأي رصيد متاح أكبر من صفر
                   </div>
                 </Field>
+                <Field label="عمولة مشرف الاستقطاب (د.ع — للطلبات المستقبلية)">
+                  <Input
+                    value={progDraft.commissionSupervisor ?? 5000}
+                    onChange={(e) =>
+                      setProgDraft({
+                        ...progDraft,
+                        commissionSupervisor: parseIntVal(e.target.value),
+                      })
+                    }
+                    inputMode="numeric"
+                  />
+                </Field>
+                <Field label="نافذة إحالة مشرف الاستقطاب (أيام)">
+                  <Input
+                    value={progDraft.supervisorAttributionDays ?? 30}
+                    onChange={(e) =>
+                      setProgDraft({
+                        ...progDraft,
+                        supervisorAttributionDays: Math.min(365, Math.max(1, parseIntVal(e.target.value) || 30)),
+                      })
+                    }
+                    inputMode="numeric"
+                  />
+                </Field>
                 <Field label="سقف المكافآت الكلي (د.ع)" className="sm:col-span-2">
                   <Input
                     value={progDraft.rewardCap}
@@ -640,6 +669,10 @@ export function AdminSettingsPage() {
                 <KeyValueRow
                   k="ربح الشركة (طلب شريكة + عمولة فريق L1)"
                   v={formatCurrency(teamPartnerOrderProfit, pubDraft.currency)}
+                />
+                <KeyValueRow
+                  k="ربح الشركة (طلب شريكة + عمولة مشرف استقطاب)"
+                  v={formatCurrency(supervisorPartnerOrderProfit, pubDraft.currency)}
                 />
               </div>
             </Card>

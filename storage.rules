@@ -25,5 +25,18 @@ service firebase.storage {
         && request.resource.contentType.matches('video/.*');
       allow delete: if isPrimaryAdmin();
     }
+
+    match /recruitment-media/{fileName} {
+      allow read: if isVerifiedSignedIn();
+      allow create, update: if isPrimaryAdmin()
+        && fileName.size() <= 160
+        && request.resource != null
+        && request.resource.size > 0
+        && (
+          (request.resource.contentType.matches('image/.*') && request.resource.size <= 5 * 1024 * 1024)
+          || (request.resource.contentType.matches('video/.*') && request.resource.size <= 25 * 1024 * 1024)
+        );
+      allow delete: if isPrimaryAdmin();
+    }
   }
 }

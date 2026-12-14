@@ -263,6 +263,25 @@ export function CopyButton({
   );
 }
 
+export function Badge({
+  children,
+  tone = 'plum',
+  className,
+}: {
+  children: React.ReactNode;
+  tone?: 'plum' | 'ok' | 'gold' | 'warn' | 'neutral';
+  className?: string;
+}) {
+  const toneCls: Record<'plum' | 'ok' | 'gold' | 'warn' | 'neutral', string> = {
+    plum: 'bg-lilac-soft text-orchid-deep border-lilac/60',
+    ok: 'bg-[#dff3e7] text-[#1f6b45] border-[#9bd7b6]/70',
+    gold: 'bg-[#faf0d8] text-[#8a6616] border-[#e6cf95]',
+    warn: 'bg-[#fbe4e9] text-[#a84a5f] border-[#eaa9b7]',
+    neutral: 'bg-shell text-mist border-sand',
+  };
+  return <span className={cn('chip', toneCls[tone], className)}>{children}</span>;
+}
+
 export function Card({
   children,
   className,

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Layers, PackagePlus, Share2, Store } from 'lucide-react';
 import { CHART_COLORS, ORDER_SOURCES } from '../../data/seed';
@@ -37,9 +37,21 @@ export function PartnerOverview() {
     partnerPayouts,
     publicSettings,
     partnerSettings,
+    recordRecruitmentFunnelEvent,
     toast,
   } = useApp();
   const [manualOrderOpen, setManualOrderOpen] = useState(false);
+
+  useEffect(() => {
+    if (partnerAccount?.supervisorUid) {
+      void recordRecruitmentFunnelEvent({
+        supervisorUid: partnerAccount.supervisorUid,
+        stage: 'dashboard_visit',
+        partnerUid: partnerAccount.uid,
+        actorKey: partnerAccount.uid,
+      });
+    }
+  }, [partnerAccount?.uid, partnerAccount?.supervisorUid, recordRecruitmentFunnelEvent]);
 
   const stats = useMemo(() => {
     if (!partnerAccount) return null;

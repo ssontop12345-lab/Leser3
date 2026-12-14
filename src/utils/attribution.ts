@@ -212,7 +212,7 @@ export function clearStoredInvite(storage: StorageLike | null = getBrowserLocalS
 }
 
 export function shouldRecordDedupedClick(
-  kind: 'store' | 'invite',
+  kind: 'store' | 'invite' | 'supervisor',
   partnerUid: string,
   storage: StorageLike | null = getBrowserSessionStorage(),
 ): boolean {

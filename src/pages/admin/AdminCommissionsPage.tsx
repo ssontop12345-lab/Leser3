@@ -19,6 +19,8 @@ import {
 const KIND_LABEL: Record<LedgerKind, string> = {
   personal_commission: 'عمولة شخصية',
   team_commission: 'عمولة فريق (L1)',
+  supervisor_commission: 'عمولة مشرف استقطاب',
+  supervisor_reversal: 'عكس عمولة مشرف',
   reward_payout: 'مكافأة نقاط',
   reversal: 'عكس عمولة',
 };
@@ -28,6 +30,7 @@ export function AdminCommissionsPage() {
     allLedger,
     allRewardRequests,
     allPartners,
+    allSupervisors,
     publicSettings,
     reviewRewardRequest,
   } = useApp();
@@ -40,8 +43,11 @@ export function AdminCommissionsPage() {
   const partnerNameByUid = useMemo(() => {
     const map = new Map<string, string>();
     allPartners.forEach((p) => map.set(p.uid, p.displayName));
+    allSupervisors.forEach((s) => {
+      if (!map.has(s.uid)) map.set(s.uid, `${s.displayName} (مشرف)`);
+    });
     return map;
-  }, [allPartners]);
+  }, [allPartners, allSupervisors]);
 
   const filteredLedger = useMemo(
     () =>
@@ -58,13 +64,16 @@ export function AdminCommissionsPage() {
     const team = allLedger
       .filter((l) => l.kind === 'team_commission')
       .reduce((sum, l) => sum + l.amount, 0);
+    const supervisor = allLedger
+      .filter((l) => l.kind === 'supervisor_commission')
+      .reduce((sum, l) => sum + l.amount, 0);
     const rewards = allLedger
       .filter((l) => l.kind === 'reward_payout')
       .reduce((sum, l) => sum + l.amount, 0);
     const reversals = allLedger
-      .filter((l) => l.kind === 'reversal')
+      .filter((l) => l.kind === 'reversal' || l.kind === 'supervisor_reversal')
       .reduce((sum, l) => sum + Math.abs(l.amount), 0);
-    return { personal, team, rewards, reversals };
+    return { personal, team, supervisor, rewards, reversals };
   }, [allLedger]);
 
   const handleRewardDecision = async (requestId: string, decision: 'approved' | 'rejected') => {
@@ -84,7 +93,7 @@ export function AdminCommissionsPage() {
         desc="مراجعة كل الحركات المالية اللي تسجّلت تلقائياً عند تسليم الطلبات، والموافقة أو الرفض على طلبات صرف مكافآت النقاط."
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <KpiCard
           label="عمولات شخصية مسجّلة"
           value={formatCurrency(summary.personal, publicSettings.currency)}
@@ -96,6 +105,11 @@ export function AdminCommissionsPage() {
           value={formatCurrency(summary.team, publicSettings.currency)}
           icon="users"
           tone="gold"
+        />
+        <KpiCard
+          label="عمولات مشرفي الاستقطاب"
+          value={formatCurrency(summary.supervisor, publicSettings.currency)}
+          icon="badgeCheck"
         />
         <KpiCard
           label="مكافآت معتمدة"
@@ -119,12 +133,19 @@ export function AdminCommissionsPage() {
                 onChange={(e) => setPartnerFilter(e.target.value)}
                 className="sm:w-52"
               >
-                <option value="all">كل الشريكات</option>
+                <option value="all">كل الشريكات والمشرفين</option>
                 {allPartners.map((p) => (
                   <option key={p.uid} value={p.uid}>
                     {p.displayName}
                   </option>
                 ))}
+                {allSupervisors
+                  .filter((s) => !allPartners.some((p) => p.uid === s.uid))
+                  .map((s) => (
+                    <option key={s.uid} value={s.uid}>
+                      {s.displayName} (مشرف)
+                    </option>
+                  ))}
               </Select>
 
               <FilterTabs
@@ -134,6 +155,8 @@ export function AdminCommissionsPage() {
                   { value: 'all', label: 'الكل', count: allLedger.length },
                   { value: 'personal_commission', label: 'شخصي' },
                   { value: 'team_commission', label: 'فريق' },
+                  { value: 'supervisor_commission', label: 'مشرف' },
+                  { value: 'supervisor_reversal', label: 'عكس مشرف' },
                   { value: 'reward_payout', label: 'مكافآت' },
                   { value: 'reversal', label: 'عكس' },
                 ]}

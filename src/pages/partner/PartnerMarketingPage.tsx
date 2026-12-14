@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { DEFAULT_MARKETING_ASSETS } from '../../data/seed';
 import { useApp } from '../../context/AppContext';
 import { isImageMarketingCategory } from '../../utils/attribution';
@@ -7,7 +7,24 @@ import { Card, CopyButton, Icon, Reveal, SectionHeading } from '../../components
 import { MarketingKitBrowser } from '../../components/MarketingKitBrowser';
 
 export function PartnerMarketingPage() {
-  const { partnerAccount, marketingAssets, publicSettings, markChecklistAction } = useApp();
+  const {
+    partnerAccount,
+    marketingAssets,
+    publicSettings,
+    markChecklistAction,
+    recordRecruitmentFunnelEvent,
+  } = useApp();
+
+  useEffect(() => {
+    if (partnerAccount?.supervisorUid) {
+      void recordRecruitmentFunnelEvent({
+        supervisorUid: partnerAccount.supervisorUid,
+        stage: 'marketing_view',
+        partnerUid: partnerAccount.uid,
+        actorKey: partnerAccount.uid,
+      });
+    }
+  }, [partnerAccount?.uid, partnerAccount?.supervisorUid, recordRecruitmentFunnelEvent]);
 
   const counts = useMemo(() => {
     const activeRemote = marketingAssets.filter((a) => a.active);

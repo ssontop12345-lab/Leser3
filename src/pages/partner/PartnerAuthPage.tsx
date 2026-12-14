@@ -49,10 +49,17 @@ export function PartnerAuthPage({ initialMode = 'login' }: { initialMode?: 'logi
     isAdmin,
     partnerAccount,
     partnerLoading,
+    supervisorAccount,
+    supervisorLoading,
     pendingInviteUid,
+    pendingSupervisorUid,
+    pendingSupervisorCode,
     captureInviteCode,
+    captureSupervisorLink,
     registerInviteVisit,
     resolvePartnerByRef,
+    resolveSupervisorByRef,
+    recordRecruitmentFunnelEvent,
     signInWithGoogle,
     completePartnerRegistration,
     logout,
@@ -61,6 +68,11 @@ export function PartnerAuthPage({ initialMode = 'login' }: { initialMode?: 'logi
   } = useApp();
 
   const [inviter, setInviter] = useState<PartnerPublic | null>(null);
+  const [supervisorBadge, setSupervisorBadge] = useState<{
+    uid: string;
+    displayName: string;
+    code: string;
+  } | null>(null);
   const [inviteWarning, setInviteWarning] = useState<string>('');
   const [form, setForm] = useState({
     displayName: '',
@@ -72,9 +84,79 @@ export function PartnerAuthPage({ initialMode = 'login' }: { initialMode?: 'logi
   const [submitting, setSubmitting] = useState(false);
 
   const queryInvite = searchParams.get('invite') || searchParams.get('ref') || '';
+  const queryRecruit = searchParams.get('recruit') || '';
 
   useEffect(() => {
     let active = true;
+    if (queryRecruit.trim()) {
+      void captureSupervisorLink(queryRecruit.trim()).then((res) => {
+        if (!active) return;
+        if (res.supervisor) {
+          setSupervisorBadge({
+            uid: res.supervisor.uid,
+            displayName: res.supervisor.displayName,
+            code: res.supervisor.code,
+          });
+          setInviter(null);
+          setInviteWarning('');
+          void recordRecruitmentFunnelEvent({
+            supervisorUid: res.supervisor.uid,
+            stage: 'signup_start',
+            partnerUid: firebaseUser?.uid ?? null,
+          });
+        } else {
+          setSupervisorBadge(null);
+          setInviteWarning(
+            res.reason === 'supervisor_paused'
+              ? 'رابط الاستقطاب متوقف مؤقتاً — تگدرين تكملين التسجيل المباشر.'
+              : res.reason === 'link_disabled'
+                ? 'رابط الاستقطاب معطّل حالياً — تگدرين تكملين التسجيل المباشر.'
+                : res.reason === 'conflict_existing_attribution'
+                  ? 'أول إحالة صالحة محفوظة مسبقاً بالمتصفح تبقى معتمدة.'
+                  : 'رابط الاستقطاب غير صالح أو منتهي — تگدرين تسجلين مباشرة.',
+          );
+        }
+      });
+    } else if (pendingSupervisorUid) {
+      void resolveSupervisorByRef(pendingSupervisorUid).then((found) => {
+        if (!active || !found) return;
+        setSupervisorBadge({
+          uid: found.uid,
+          displayName: found.displayName,
+          code: found.code || pendingSupervisorCode || found.uid,
+        });
+        setInviter(null);
+        void recordRecruitmentFunnelEvent({
+          supervisorUid: found.uid,
+          stage: 'signup_start',
+          partnerUid: firebaseUser?.uid ?? null,
+        });
+      });
+    } else {
+      setSupervisorBadge(null);
+    }
+
+    return () => {
+      active = false;
+    };
+  }, [
+    queryRecruit,
+    pendingSupervisorUid,
+    pendingSupervisorCode,
+    firebaseUser?.uid,
+    captureSupervisorLink,
+    resolveSupervisorByRef,
+    recordRecruitmentFunnelEvent,
+  ]);
+
+  useEffect(() => {
+    let active = true;
+    if (queryRecruit.trim() || pendingSupervisorUid) {
+      return () => {
+        active = false;
+      };
+    }
+
     const target = queryInvite || pendingInviteUid;
     if (!target) {
       setInviteWarning('');
@@ -112,7 +194,15 @@ export function PartnerAuthPage({ initialMode = 'login' }: { initialMode?: 'logi
     return () => {
       active = false;
     };
-  }, [queryInvite, pendingInviteUid, captureInviteCode, registerInviteVisit, resolvePartnerByRef]);
+  }, [
+    queryRecruit,
+    pendingSupervisorUid,
+    queryInvite,
+    pendingInviteUid,
+    captureInviteCode,
+    registerInviteVisit,
+    resolvePartnerByRef,
+  ]);
 
   useEffect(() => {
     if (firebaseUser?.displayName && !form.displayName) {
@@ -121,10 +211,15 @@ export function PartnerAuthPage({ initialMode = 'login' }: { initialMode?: 'logi
   }, [firebaseUser?.displayName, form.displayName]);
 
   useEffect(() => {
-    if (authReady && !partnerLoading && firebaseUser && partnerAccount) {
+    if (!authReady || partnerLoading || supervisorLoading || !firebaseUser) return;
+    if (supervisorAccount && !partnerAccount) {
+      navigate('/supervisor', { replace: true });
+      return;
+    }
+    if (partnerAccount) {
       navigate('/partner', { replace: true });
     }
-  }, [authReady, partnerLoading, firebaseUser, partnerAccount, navigate]);
+  }, [authReady, partnerLoading, supervisorLoading, firebaseUser, partnerAccount, supervisorAccount, navigate]);
 
   const handleOnboardingSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -143,8 +238,11 @@ export function PartnerAuthPage({ initialMode = 'login' }: { initialMode?: 'logi
 
     setSubmitting(true);
     try {
-      let inviterUid = inviter?.uid ?? pendingInviteUid ?? null;
-      if (!inviterUid && form.inviteCode.trim()) {
+      const effectiveSupervisorUid = supervisorBadge?.uid ?? pendingSupervisorUid ?? null;
+      const effectiveSupervisorCode = supervisorBadge?.code ?? pendingSupervisorCode ?? null;
+
+      let inviterUid = effectiveSupervisorUid ? null : inviter?.uid ?? pendingInviteUid ?? null;
+      if (!effectiveSupervisorUid && !inviterUid && form.inviteCode.trim()) {
         const matched = await resolvePartnerByRef(form.inviteCode.trim());
         if (!matched) {
           setErrors({ inviteCode: 'كود الدعوة غير صحيح أو غير مفعّل' });
@@ -157,7 +255,9 @@ export function PartnerAuthPage({ initialMode = 'login' }: { initialMode?: 'logi
         displayName: form.displayName,
         phone: form.phone,
         gov: form.gov,
-        referredByUid: inviterUid,
+        referredByUid: effectiveSupervisorUid ? null : inviterUid,
+        supervisorUid: effectiveSupervisorUid,
+        supervisorCode: effectiveSupervisorCode,
       });
       if (ok) {
         navigate('/partner', { replace: true });
@@ -191,7 +291,18 @@ export function PartnerAuthPage({ initialMode = 'login' }: { initialMode?: 'logi
               </Link>
             </div>
 
-            {inviter && (
+            {supervisorBadge && (
+              <div className="mt-5 flex items-center gap-2.5 rounded-xl border border-lilac bg-lilac-soft/50 p-3 text-xs text-plum">
+                <Lock className="size-4 shrink-0 text-orchid-deep" />
+                <span>
+                  انضمام عبر رابط الاستقطاب المعتمد من المشرف <b>{supervisorBadge.displayName}</b> (
+                  <span className="mark">{supervisorBadge.code}</span>) — راح يتفعّل حسابج فوراً بعد
+                  إكمال البيانات.
+                </span>
+              </div>
+            )}
+
+            {!supervisorBadge && inviter && (
               <div className="mt-5 flex items-center gap-2.5 rounded-xl border border-lilac bg-lilac-soft/50 p-3 text-xs text-plum">
                 <Lock className="size-4 shrink-0 text-orchid-deep" />
                 <span>
@@ -225,13 +336,14 @@ export function PartnerAuthPage({ initialMode = 'login' }: { initialMode?: 'logi
 
                 <button
                   type="button"
+                  aria-label="المتابعة بحساب Google"
                   onClick={() => void signInWithGoogle()}
                   className="btn btn-primary w-full py-3.5 text-[0.92rem]"
                 >
-                  <span className="grid size-6 place-items-center rounded-full bg-white">
+                  <span aria-hidden="true" className="grid size-6 place-items-center rounded-full bg-white">
                     <GoogleGlyph className="size-4" />
                   </span>
-                  المتابعة بحساب Google
+                  <span>المتابعة بحساب Google</span>
                 </button>
 
                 <div className="rounded-xl border border-dashed border-sand-deep bg-shell/60 p-3 text-xs leading-relaxed text-mist">
@@ -319,23 +431,25 @@ export function PartnerAuthPage({ initialMode = 'login' }: { initialMode?: 'logi
                   </Select>
                 </Field>
 
-                <Field
-                  label="كود دعوة الشريكة"
-                  hint={inviter ? 'مربوط تلقائياً من رابط الدعوة' : 'اختياري'}
-                  error={errors.inviteCode}
-                >
-                  <Input
-                    value={form.inviteCode}
-                    readOnly={!!inviter}
-                    onChange={(e) => {
-                      setForm({ ...form, inviteCode: e.target.value });
-                      setErrors((p) => ({ ...p, inviteCode: '' }));
-                    }}
-                    placeholder="LB3-XXXXXX"
-                    className={cn('mark ltr-inline text-right', inviter && 'bg-shell/70')}
-                    error={!!errors.inviteCode}
-                  />
-                </Field>
+                {!supervisorBadge && (
+                  <Field
+                    label="كود دعوة الشريكة"
+                    hint={inviter ? 'مربوط تلقائياً من رابط الدعوة' : 'اختياري'}
+                    error={errors.inviteCode}
+                  >
+                    <Input
+                      value={form.inviteCode}
+                      readOnly={!!inviter}
+                      onChange={(e) => {
+                        setForm({ ...form, inviteCode: e.target.value });
+                        setErrors((p) => ({ ...p, inviteCode: '' }));
+                      }}
+                      placeholder="LB3-XXXXXX"
+                      className={cn('mark ltr-inline text-right', inviter && 'bg-shell/70')}
+                      error={!!errors.inviteCode}
+                    />
+                  </Field>
+                )}
 
                 <Button type="submit" size="lg" block disabled={submitting}>
                   {submitting ? 'دا نجهّز حسابج...' : 'تفعيل حساب شريكة المبيعات'}

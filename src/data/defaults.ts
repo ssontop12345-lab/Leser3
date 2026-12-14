@@ -178,6 +178,8 @@ export const DEFAULT_PUBLIC_SETTINGS: PublicSettings = {
 export const DEFAULT_PARTNER_PROGRAM_SETTINGS: PartnerProgramSettings = {
   commissionPersonal: 7000,
   commissionTeam: 3000,
+  commissionSupervisor: 5000,
+  supervisorAttributionDays: 30,
   pointsPerOrder: 2,
   minWithdrawal: 0,
   rewardCap: 250000,

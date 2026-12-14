@@ -5,6 +5,7 @@ import { FirebaseErrorBoundary } from './components/FirebaseErrorBoundary';
 import { ToastStack } from './components/ui/Primitives';
 import { StorePage } from './pages/StorePage';
 import { JoinPage } from './pages/JoinPage';
+import { RecruitPage } from './pages/RecruitPage';
 import { HowToUsePage } from './pages/HowToUsePage';
 import { OrderConfirmationPage } from './pages/OrderConfirmationPage';
 import { PartnerAuthPage } from './pages/partner/PartnerAuthPage';
@@ -20,9 +21,22 @@ import { PartnerMarketingPage } from './pages/partner/PartnerMarketingPage';
 import { PartnerGuidePage } from './pages/partner/PartnerGuidePage';
 import { PartnerProfilePage } from './pages/partner/PartnerProfilePage';
 import { PartnerGrowthCenterPage } from './pages/partner/PartnerGrowthCenterPage';
+import { SupervisorShell } from './pages/supervisor/SupervisorShell';
+import { SupervisorOverview } from './pages/supervisor/SupervisorOverview';
+import { SupervisorLinkPage } from './pages/supervisor/SupervisorLinkPage';
+import { SupervisorLandingPage } from './pages/supervisor/SupervisorLandingPage';
+import { SupervisorTeamPage } from './pages/supervisor/SupervisorTeamPage';
+import { SupervisorFunnelPage } from './pages/supervisor/SupervisorFunnelPage';
+import { SupervisorTeamOrdersPage } from './pages/supervisor/SupervisorTeamOrdersPage';
+import { SupervisorWalletPage } from './pages/supervisor/SupervisorWalletPage';
+import { SupervisorLibraryPage } from './pages/supervisor/SupervisorLibraryPage';
+import { SupervisorGuidePage } from './pages/supervisor/SupervisorGuidePage';
+import { SupervisorTrainingPage } from './pages/supervisor/SupervisorTrainingPage';
+import { SupervisorInvitePage } from './pages/SupervisorInvitePage';
 import { AdminShell } from './pages/admin/AdminShell';
 import { AdminOverview } from './pages/admin/AdminOverview';
 import { AdminRecruitmentPage } from './pages/admin/AdminRecruitmentPage';
+import { AdminSupervisorsPage } from './pages/admin/AdminSupervisorsPage';
 import { AdminOrdersPage } from './pages/admin/AdminOrdersPage';
 import { AdminPartnersPage } from './pages/admin/AdminPartnersPage';
 import { AdminCommissionsPage } from './pages/admin/AdminCommissionsPage';
@@ -51,6 +65,9 @@ export default function App() {
             <Route path="/store/:ref" element={<StorePage />} />
             <Route path="/join" element={<JoinPage />} />
             <Route path="/join/:invite" element={<JoinPage />} />
+            <Route path="/recruit" element={<RecruitPage />} />
+            <Route path="/recruit/:code" element={<RecruitPage />} />
+            <Route path="/supervisor-invite/:token" element={<SupervisorInvitePage />} />
             <Route path="/how-to-use" element={<HowToUsePage />} />
             <Route path="/order/:id" element={<OrderConfirmationPage />} />
             <Route path="/partner/login" element={<PartnerAuthPage initialMode="login" />} />
@@ -68,9 +85,22 @@ export default function App() {
               <Route path="guide" element={<PartnerGuidePage />} />
               <Route path="profile" element={<PartnerProfilePage />} />
             </Route>
+            <Route path="/supervisor" element={<SupervisorShell />}>
+              <Route index element={<SupervisorOverview />} />
+              <Route path="link" element={<SupervisorLinkPage />} />
+              <Route path="landing" element={<SupervisorLandingPage />} />
+              <Route path="team" element={<SupervisorTeamPage />} />
+              <Route path="funnel" element={<SupervisorFunnelPage />} />
+              <Route path="orders" element={<SupervisorTeamOrdersPage />} />
+              <Route path="wallet" element={<SupervisorWalletPage />} />
+              <Route path="library" element={<SupervisorLibraryPage />} />
+              <Route path="training" element={<SupervisorTrainingPage />} />
+              <Route path="guide" element={<SupervisorGuidePage />} />
+            </Route>
             <Route path="/admin" element={<AdminShell />}>
               <Route index element={<AdminOverview />} />
               <Route path="recruitment" element={<AdminRecruitmentPage />} />
+              <Route path="supervisors" element={<AdminSupervisorsPage />} />
               <Route path="orders" element={<AdminOrdersPage />} />
               <Route path="partners" element={<AdminPartnersPage />} />
               <Route path="commissions" element={<AdminCommissionsPage />} />

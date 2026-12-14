@@ -433,7 +433,7 @@ export function AdminOrdersPage() {
               <KeyValueRow
                 k="عمولة الفريق (مستوى ١)"
                 v={
-                  !activeModalOrder.inviterUid
+                  !activeModalOrder.inviterUid || activeModalOrder.supervisorUid
                     ? '—'
                     : activeModalOrder.status === 'delivered'
                       ? formatCurrency(
@@ -444,12 +444,31 @@ export function AdminOrdersPage() {
                 }
               />
               <KeyValueRow
+                k="عمولة مشرف الاستقطاب"
+                v={
+                  !activeModalOrder.supervisorUid
+                    ? '—'
+                    : activeModalOrder.status === 'delivered'
+                      ? formatCurrency(
+                          activeModalOrder.settledSupervisorAmount ?? 0,
+                          publicSettings.currency,
+                        )
+                      : `${formatCurrency(partnerSettings.commissionSupervisor ?? 5000)} (عند التسليم)`
+                }
+              />
+              <KeyValueRow
                 k="صافي الربح التقديري للطلب"
                 v={formatCurrency(
                   activeModalOrder.unitPrice * activeModalOrder.qty -
                     privateSettings.internalCost * activeModalOrder.qty -
                     (activeModalOrder.partnerId ? partnerSettings.commissionPersonal : 0) -
-                    (activeModalOrder.inviterUid ? partnerSettings.commissionTeam : 0),
+                    (activeModalOrder.supervisorUid
+                      ? activeModalOrder.status === 'delivered'
+                        ? activeModalOrder.settledSupervisorAmount ?? 0
+                        : partnerSettings.commissionSupervisor ?? 5000
+                      : activeModalOrder.inviterUid
+                        ? partnerSettings.commissionTeam
+                        : 0),
                   publicSettings.currency,
                 )}
               />

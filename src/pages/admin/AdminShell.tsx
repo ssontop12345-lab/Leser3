@@ -8,6 +8,7 @@ import { Button, cn, Icon, Modal, Reveal } from '../../components/ui/Primitives'
 const ADMIN_NAV = [
   { to: '/admin', label: 'الملخص', icon: 'store', end: true },
   { to: '/admin/recruitment', label: 'استقطاب الشريكات', icon: 'badgeCheck' },
+  { to: '/admin/supervisors', label: 'مشرفو الاستقطاب', icon: 'shield' },
   { to: '/admin/orders', label: 'إدارة الطلبات', icon: 'packageCheck' },
   { to: '/admin/partners', label: 'شريكات المبيعات', icon: 'users' },
   { to: '/admin/commissions', label: 'العمولات والمكافآت', icon: 'handCoins' },
@@ -17,7 +18,7 @@ const ADMIN_NAV = [
   { to: '/admin/reports', label: 'التقارير والأرباح', icon: 'trending' },
 ];
 
-const MOBILE_ADMIN_NAV = [ADMIN_NAV[0], ADMIN_NAV[2], ADMIN_NAV[5], ADMIN_NAV[7]];
+const MOBILE_ADMIN_NAV = [ADMIN_NAV[0], ADMIN_NAV[3], ADMIN_NAV[6], ADMIN_NAV[8]];
 
 export function AdminShell() {
   const {
@@ -25,6 +26,7 @@ export function AdminShell() {
     firebaseUser,
     isAdmin,
     partnerAccount,
+    supervisorAccount,
     signInWithGoogle,
     logout,
     allOrders,
@@ -68,7 +70,7 @@ export function AdminShell() {
       .forEach((p) => {
         items.push({
           id: `pay_${p.id}`,
-          title: `طلب سحب ${p.partnerName}`,
+          title: `طلب سحب ${p.recipientType === 'supervisor' ? '[مشرف استقطاب] ' : ''}${p.partnerName}`,
           desc: `${formatCurrency(p.amount, publicSettings.currency)} · ماستر كارد ${p.maskedCard}`,
           to: '/admin/withdrawals',
         });
@@ -178,6 +180,12 @@ export function AdminShell() {
                 <Link to="/partner" className="btn btn-primary px-4 py-2.5 text-sm">
                   <Icon name="users" className="size-4" />
                   بوابة الشريكة
+                </Link>
+              )}
+              {supervisorAccount && (
+                <Link to="/supervisor" className="btn btn-primary px-4 py-2.5 text-sm">
+                  <Icon name="badgeCheck" className="size-4" />
+                  مركز مشرف الاستقطاب
                 </Link>
               )}
               <Link to="/store" className="btn btn-ghost px-4 py-2.5 text-sm">

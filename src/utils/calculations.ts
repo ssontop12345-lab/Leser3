@@ -430,11 +430,16 @@ export function computeAdminProfitMetrics(params: {
   const internalCostTotal = deliveredQty * params.privateSettings.internalCost;
   const personalCommissionsTotal = delivered.reduce((sum, o) => sum + o.settledPersonalAmount, 0);
   const teamCommissionsTotal = delivered.reduce((sum, o) => sum + o.settledTeamAmount, 0);
+  const supervisorCommissionsTotal = delivered.reduce(
+    (sum, o) => sum + (o.settledSupervisorAmount ?? 0),
+    0,
+  );
   const netOperatingProfit =
     productRevenue -
     internalCostTotal -
     personalCommissionsTotal -
     teamCommissionsTotal -
+    supervisorCommissionsTotal -
     params.rewardsPaidTotal;
 
   return {
@@ -445,6 +450,7 @@ export function computeAdminProfitMetrics(params: {
     internalCostTotal,
     personalCommissionsTotal,
     teamCommissionsTotal,
+    supervisorCommissionsTotal,
     rewardsPaidTotal: params.rewardsPaidTotal,
     netOperatingProfit,
   };

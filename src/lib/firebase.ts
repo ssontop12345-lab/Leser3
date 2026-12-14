@@ -33,6 +33,7 @@ export const auth = getAuth(app);
 export const storage = getStorage(app);
 
 export const MAX_VIDEO_UPLOAD_BYTES = 25 * 1024 * 1024; // 25 MB limit to protect Firebase free quota
+export const MAX_IMAGE_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB limit for recruitment images
 
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
@@ -233,8 +234,106 @@ export function startMarketingVideoUpload(
   };
 }
 
+export function startRecruitmentMediaUpload(
+  file: File,
+  mediaKind: 'image' | 'video',
+  onProgress?: (percent: number) => void,
+): {
+  task: UploadTask | null;
+  cancel: () => void;
+  promise: Promise<UploadedVideoResult>;
+} {
+  const mimeType = file.type || (mediaKind === 'image' ? 'image/jpeg' : 'video/mp4');
+  const ext = (file.name.split('.').pop() || (mediaKind === 'image' ? 'jpg' : 'mp4')).toUpperCase();
+
+  if (mediaKind === 'image') {
+    if (!mimeType.startsWith('image/') && !['JPG', 'JPEG', 'PNG', 'WEBP'].includes(ext)) {
+      return {
+        task: null,
+        cancel: () => undefined,
+        promise: Promise.reject(new Error('اختاري صورة صالحة (JPG أو PNG أو WEBP).')),
+      };
+    }
+    if (file.size > MAX_IMAGE_UPLOAD_BYTES) {
+      return {
+        task: null,
+        cancel: () => undefined,
+        promise: Promise.reject(new Error('حجم الصورة أكبر من الحد المسموح (5 MB).')),
+      };
+    }
+  } else {
+    if (!mimeType.startsWith('video/') && !['MP4', 'MOV', 'WEBM', 'M4V'].includes(ext)) {
+      return {
+        task: null,
+        cancel: () => undefined,
+        promise: Promise.reject(new Error('اختاري ملف فيديو صالح (MP4 أو MOV أو WEBM).')),
+      };
+    }
+    if (file.size > MAX_VIDEO_UPLOAD_BYTES) {
+      return {
+        task: null,
+        cancel: () => undefined,
+        promise: Promise.reject(
+          new Error('حجم الفيديو أكبر من الحد المسموح (25 MB) للحفاظ على الخطة المجانية بدون رسوم.'),
+        ),
+      };
+    }
+  }
+
+  const safeBase =
+    file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80) ||
+    (mediaKind === 'image' ? 'recruit.jpg' : 'recruit.mp4');
+  const storagePath = `recruitment-media/${Date.now()}_${Math.random().toString(36).slice(2, 8)}_${safeBase}`;
+  const fileRef = storageRef(storage, storagePath);
+  const task = uploadBytesResumable(fileRef, file, {
+    contentType: mimeType,
+    cacheControl: 'public, max-age=3600',
+  });
+
+  const promise = new Promise<UploadedVideoResult>((resolve, reject) => {
+    task.on(
+      'state_changed',
+      (snapshot) => {
+        if (snapshot.totalBytes > 0) {
+          const pct = Math.min(100, Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 100));
+          onProgress?.(pct);
+        }
+      },
+      (err) => {
+        reject(new Error(mapStorageUploadError(err)));
+      },
+      async () => {
+        try {
+          const downloadUrl = await getDownloadURL(task.snapshot.ref);
+          const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+          resolve({
+            downloadUrl,
+            storagePath,
+            storageSizeBytes: file.size,
+            mimeType,
+            fileName: file.name,
+            fileFormat: ext,
+            fileSizeLabel:
+              file.size < 1024 * 1024 ? `${Math.max(1, Math.round(file.size / 1024))} KB` : `${sizeMb} MB`,
+          });
+        } catch (err) {
+          reject(new Error(mapStorageUploadError(err)));
+        }
+      },
+    );
+  });
+
+  return {
+    task,
+    cancel: () => task.cancel(),
+    promise,
+  };
+}
+
 export async function deleteStorageObjectByPath(path?: string | null): Promise<void> {
-  if (!path || !path.startsWith('marketing-videos/')) return;
+  if (!path || (!path.startsWith('marketing-videos/') && !path.startsWith('recruitment-media/'))) {
+    return;
+  }
   try {
     await deleteObject(storageRef(storage, path));
   } catch {

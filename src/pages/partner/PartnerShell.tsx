@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { AlertTriangle, Bell, CheckCheck, LogOut, Menu, Store } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { formatArabicDate } from '../../utils/calculations';
@@ -34,6 +34,8 @@ export function PartnerShell() {
     firebaseUser,
     partnerAccount,
     partnerLoading,
+    supervisorAccount,
+    supervisorLoading,
     partnerOrders,
     partnerNotifications,
     markOnboardingCompleted,
@@ -101,7 +103,7 @@ export function PartnerShell() {
     void markOnboardingCompleted();
   };
 
-  if (!authReady || partnerLoading) {
+  if (!authReady || partnerLoading || supervisorLoading) {
     return (
       <div className="relative grid min-h-screen place-items-center px-4">
         <div className="ambient" />
@@ -110,6 +112,10 @@ export function PartnerShell() {
         </div>
       </div>
     );
+  }
+
+  if (firebaseUser && supervisorAccount && !partnerAccount) {
+    return <Navigate to="/supervisor" replace />;
   }
 
   if (!firebaseUser || !partnerAccount) {

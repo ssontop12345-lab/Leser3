@@ -27,7 +27,13 @@ export type PayoutStatus =
   | 'مرفوض'
   | 'طلب جديد';
 export type RewardRequestStatus = 'pending' | 'approved' | 'rejected';
-export type LedgerKind = 'personal_commission' | 'team_commission' | 'reward_payout' | 'reversal';
+export type LedgerKind =
+  | 'personal_commission'
+  | 'team_commission'
+  | 'supervisor_commission'
+  | 'supervisor_reversal'
+  | 'reward_payout'
+  | 'reversal';
 export type LedgerStatus = 'credited' | 'reversed' | 'paid';
 export type MarketingCategory =
   | 'image'
@@ -40,6 +46,27 @@ export type MarketingCategory =
   | 'reply'
   | 'video';
 export type ToastKind = 'ok' | 'warn' | 'info';
+
+export type SupervisorStatus = 'active' | 'paused';
+export type RecruitmentPeriodFilter = 'today' | '7d' | 'month' | 'all';
+export type RecruitmentAssetCategory =
+  | 'copy'
+  | 'script'
+  | 'image'
+  | 'video'
+  | 'reply'
+  | 'onboarding';
+
+export type RecruitmentFunnelStage =
+  | 'link_open'
+  | 'landing_view'
+  | 'cta_click'
+  | 'signup_start'
+  | 'signup_complete'
+  | 'dashboard_visit'
+  | 'marketing_view'
+  | 'first_order_created'
+  | 'first_order_delivered';
 
 export interface ProductSpecs {
   flashCount: string;
@@ -85,6 +112,9 @@ export interface RewardTier {
 export interface PartnerProgramSettings {
   commissionPersonal: number;
   commissionTeam: number;
+  commissionSupervisor?: number;
+  supervisorAttributionDays?: number;
+  trainingVersion?: number;
   pointsPerOrder: number;
   minWithdrawal: number;
   rewardCap: number;
@@ -107,6 +137,12 @@ export interface PartnerPublic {
   avatar?: string;
   status: PartnerStatus;
   referredByUid?: string | null;
+  supervisorUid?: string | null;
+  supervisorCode?: string | null;
+  firstDeliveredAt?: unknown;
+  lastActivityAt?: unknown;
+  supervisorDeliveredCount?: number;
+  supervisorEarnedTotal?: number;
   visits: number;
   inviteVisits: number;
   createdAt?: unknown;
@@ -123,6 +159,8 @@ export interface SalesPartner {
   slug: string;
   code: string;
   referredByUid?: string | null;
+  supervisorUid?: string | null;
+  supervisorCode?: string | null;
   status: PartnerStatus;
   role: 'partner';
   visits: number;
@@ -133,6 +171,140 @@ export interface SalesPartner {
   balancePaid: number;
   pointsBalance: number;
   rewardClaimedTotal: number;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface SupervisorPublic {
+  uid: string;
+  displayName: string;
+  code: string;
+  status: SupervisorStatus;
+  linkActive: boolean;
+  linkVisits: number;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface RecruitmentSupervisor {
+  uid: string;
+  displayName: string;
+  email: string;
+  code: string;
+  role?: 'supervisor';
+  inviteId?: string | null;
+  status: SupervisorStatus;
+  linkActive: boolean;
+  linkVisits: number;
+  recruitsCount: number;
+  deliveredOrdersCount: number;
+  balanceDue: number;
+  balancePending: number;
+  balancePaid: number;
+  reversedTotal: number;
+  assignedBy?: string | null;
+  notes?: string | null;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface SupervisorInviteUse {
+  uid: string;
+  email: string;
+  displayName: string;
+  usedAtIso: string;
+}
+
+export interface SupervisorInvitePublic {
+  id: string;
+  label: string;
+  revoked: boolean;
+  emailRestricted: boolean;
+  maxUses: number;
+  usedCount: number;
+  expiresAt: unknown;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface SupervisorInvite {
+  id: string;
+  label: string;
+  restrictedEmail?: string | null;
+  codePrefix?: string | null;
+  notes?: string | null;
+  revoked: boolean;
+  maxUses: number;
+  usedCount: number;
+  expiresAt: unknown;
+  createdBy: string;
+  lastUsedByUid?: string | null;
+  lastUsedByEmail?: string | null;
+  lastUsedByName?: string | null;
+  lastUsedAt?: unknown;
+  uses?: SupervisorInviteUse[];
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface RecruitmentReferral {
+  id: string;
+  partnerUid: string;
+  partnerName: string;
+  supervisorUid: string;
+  supervisorCode: string;
+  source: 'link' | 'admin_override';
+  overrideReason?: string | null;
+  assignedBy?: string | null;
+  joinedAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface RecruitmentReferralAttempt {
+  id: string;
+  supervisorUid?: string | null;
+  supervisorCode: string;
+  candidateUid?: string | null;
+  candidateEmail?: string | null;
+  reason:
+    | 'not_found'
+    | 'supervisor_paused'
+    | 'link_disabled'
+    | 'self_referral'
+    | 'already_registered'
+    | 'conflict_existing_attribution'
+    | 'existing_partner_invite_conflict';
+  existingSupervisorUid?: string | null;
+  createdAt?: unknown;
+}
+
+export interface RecruitmentFunnelEvent {
+  id: string;
+  supervisorUid: string;
+  stage: RecruitmentFunnelStage;
+  actorKey: string;
+  partnerUid?: string | null;
+  createdAt?: unknown;
+}
+
+export interface RecruitmentAsset {
+  id: string;
+  title: string;
+  description?: string | null;
+  category: RecruitmentAssetCategory;
+  subTag?: string | null;
+  body?: string | null;
+  mediaUrl?: string | null;
+  videoUrl?: string | null;
+  storagePath?: string | null;
+  storageSizeBytes?: number | null;
+  mimeType?: string | null;
+  fileName?: string | null;
+  fileFormat?: string | null;
+  fileSizeLabel?: string | null;
+  ratio?: string | null;
+  active: boolean;
+  sortOrder: number;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -164,6 +336,7 @@ export interface Order {
   sourceCode: string;
   partnerId?: string | null;
   inviterUid?: string | null;
+  supervisorUid?: string | null;
   isManualOrder?: boolean;
   createdByUid?: string | null;
   createdByName?: string | null;
@@ -178,6 +351,7 @@ export interface Order {
   commissionSettled: boolean;
   settledPersonalAmount: number;
   settledTeamAmount: number;
+  settledSupervisorAmount?: number;
   pointsAwarded: number;
   clientRequestId?: string | null;
   createdAt?: unknown;
@@ -198,6 +372,7 @@ export interface NewOrderInput {
   sourceCode: string;
   partnerId: string | null;
   inviterUid: string | null;
+  supervisorUid?: string | null;
   clientOrderId?: string;
   clientOrderCode?: string;
   clientRequestId?: string;
@@ -226,6 +401,8 @@ export interface LedgerEntry {
   partnerId: string;
   sourcePartnerId?: string | null;
   sourcePartnerName?: string | null;
+  orderQty?: number | null;
+  orderGov?: string | null;
   kind: LedgerKind;
   amount: number;
   pointsDelta: number;
@@ -238,6 +415,7 @@ export interface PayoutRequest {
   id: string;
   partnerId: string;
   partnerName: string;
+  recipientType?: 'partner' | 'supervisor';
   amount: number;
   method: 'mastercard';
   cardHolder: string;
@@ -316,7 +494,10 @@ export type NotificationType =
   | 'commission_credited'
   | 'payout_updated'
   | 'reward_reviewed'
-  | 'marketing_published';
+  | 'marketing_published'
+  | 'supervisor_recruit_joined'
+  | 'supervisor_commission_credited'
+  | 'supervisor_payout_updated';
 
 export interface AppNotification {
   id: string;
@@ -358,3 +539,41 @@ export interface PartnerComputedStats {
   statusCounts: Record<OrderStatus, number>;
 }
 
+export type SupervisorTrainingTrack = 'start_here' | 'grow_team';
+export type SupervisorTrainingMaterialKind = 'video' | 'image' | 'text';
+
+export interface SupervisorTrainingMaterial {
+  id: string;
+  title: string;
+  description?: string | null;
+  track: SupervisorTrainingTrack;
+  kind: SupervisorTrainingMaterialKind;
+  lessonRef?: string | null;
+  body?: string | null;
+  mediaUrl?: string | null;
+  videoUrl?: string | null;
+  storagePath?: string | null;
+  storageSizeBytes?: number | null;
+  mimeType?: string | null;
+  fileName?: string | null;
+  fileFormat?: string | null;
+  fileSizeLabel?: string | null;
+  durationLabel?: string | null;
+  active: boolean;
+  sortOrder: number;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface SupervisorTrainingProgress {
+  uid: string;
+  welcomeSeen: boolean;
+  completedLessonIds: string[];
+  lastLessonId?: string | null;
+  startedAt?: unknown;
+  completedAt?: unknown;
+  seenCommissionSupervisor?: number | null;
+  seenTrainingVersion?: number | null;
+  seenMaterialCount?: number | null;
+  updatedAt?: unknown;
+}
