@@ -47,6 +47,7 @@ import {
   Select,
   Textarea,
 } from '../components/ui/Primitives';
+import { StoreReviewsSection } from '../components/StoreReviewsSection';
 
 export function StorePage() {
   const { publicSettings, captureStoreReferral, getActiveAttributionPartner, submitOrder, toast } = useApp();
@@ -129,6 +130,7 @@ export function StorePage() {
               ['المواصفات', '#specs'],
               ['طريقة الاستخدام', '#how'],
               ['الأسئلة الشائعة', '#faq'],
+              ['التقييمات', '#reviews'],
               ['الطلب', '#order'],
             ].map(([label, href]) => (
               <a
@@ -201,6 +203,7 @@ export function StorePage() {
         <SpecsSection onZoomImage={(item) => setLightboxItem(item)} />
         <HowToUsePreviewSection />
         <FaqSection />
+        <StoreReviewsSection />
 
         <section id="order" ref={orderSectionRef} className="scroll-mt-24 pt-14">
           <OrderFormSection

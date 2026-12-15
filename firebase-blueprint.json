@@ -558,6 +558,27 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["adminInviteVisits", "updatedAt"]
+    },
+    "ProductReview": {
+      "title": "ProductReview",
+      "description": "Real customer and visitor product reviews stored in Firestore with admin moderation before public storefront display.",
+      "type": "object",
+      "properties": {
+        "authorName": { "type": "string", "maxLength": 60 },
+        "city": { "type": "string", "maxLength": 40 },
+        "rating": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "comment": { "type": "string", "maxLength": 800 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "purchaseType": { "type": "string", "enum": ["visitor", "verified"] },
+        "verifiedPurchase": { "type": "boolean" },
+        "clientSubmissionKey": { "type": "string", "maxLength": 80 },
+        "moderationNote": { "type": "string", "maxLength": 300 },
+        "moderatedBy": { "type": "string", "maxLength": 160 },
+        "moderatedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorName", "rating", "comment", "status", "purchaseType", "verifiedPurchase", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -656,6 +677,10 @@
     "/recruitmentStats/{statId}": {
       "schema": { "$ref": "#/entities/RecruitmentStats" },
       "description": "General recruitment link visit statistics."
+    },
+    "/productReviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/ProductReview" },
+      "description": "Moderated customer and visitor product reviews."
     }
   }
 }

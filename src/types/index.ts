@@ -577,3 +577,31 @@ export interface SupervisorTrainingProgress {
   seenMaterialCount?: number | null;
   updatedAt?: unknown;
 }
+
+export type ProductReviewStatus = 'pending' | 'approved' | 'rejected';
+export type ProductReviewPurchaseType = 'visitor' | 'verified';
+
+export interface ProductReview {
+  id: string;
+  authorName: string;
+  city?: string | null;
+  rating: number;
+  comment: string;
+  status: ProductReviewStatus;
+  purchaseType: ProductReviewPurchaseType;
+  verifiedPurchase: boolean;
+  clientSubmissionKey?: string | null;
+  moderationNote?: string | null;
+  moderatedBy?: string | null;
+  moderatedAt?: unknown;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface NewProductReviewInput {
+  authorName: string;
+  city?: string;
+  rating: number;
+  comment: string;
+}
+

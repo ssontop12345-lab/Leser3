@@ -1,10 +1,13 @@
 import { useEffect, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { DEFAULT_MARKETING_ASSETS } from '../../data/seed';
 import { useApp } from '../../context/AppContext';
 import { isImageMarketingCategory } from '../../utils/attribution';
 import { formatCurrency, formatNumber } from '../../utils/calculations';
 import { Card, CopyButton, Icon, Reveal, SectionHeading } from '../../components/ui/Primitives';
-import { MarketingKitBrowser } from '../../components/MarketingKitBrowser';
+import { MarketingKitBrowser, type KitSectionKey } from '../../components/MarketingKitBrowser';
+
+const VALID_KIT_TABS = new Set<KitSectionKey>(['images', 'video', 'copy', 'reply']);
 
 export function PartnerMarketingPage() {
   const {
@@ -14,6 +17,18 @@ export function PartnerMarketingPage() {
     markChecklistAction,
     recordRecruitmentFunnelEvent,
   } = useApp();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const rawCategory = searchParams.get('category') as KitSectionKey | null;
+  const initialTab: KitSectionKey =
+    rawCategory && VALID_KIT_TABS.has(rawCategory) ? rawCategory : 'images';
+
+  useEffect(() => {
+    markChecklistAction('openedMarketing');
+    if (initialTab === 'reply') {
+      markChecklistAction('reviewedRepliesGuide');
+    }
+  }, [initialTab, markChecklistAction]);
 
   useEffect(() => {
     if (partnerAccount?.supervisorUid) {
@@ -121,7 +136,25 @@ export function PartnerMarketingPage() {
       <MarketingKitBrowser
         partnerSlug={partnerAccount.slug}
         mode="partner"
-        onAssetAction={() => markChecklistAction('downloadedMarketingAsset')}
+        initialTab={initialTab}
+        onTabChange={(nextTab) => {
+          if (nextTab === 'reply') {
+            markChecklistAction('reviewedRepliesGuide');
+          }
+          const next = new URLSearchParams(searchParams);
+          if (nextTab === 'images') {
+            next.delete('category');
+          } else {
+            next.set('category', nextTab);
+          }
+          setSearchParams(next, { replace: true });
+        }}
+        onAssetAction={(asset) => {
+          markChecklistAction('downloadedMarketingAsset');
+          if (asset.category === 'reply') {
+            markChecklistAction('reviewedRepliesGuide');
+          }
+        }}
       />
 
       <Reveal>

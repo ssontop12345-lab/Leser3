@@ -11,6 +11,7 @@ import { OrderConfirmationPage } from './pages/OrderConfirmationPage';
 import { PartnerAuthPage } from './pages/partner/PartnerAuthPage';
 import { PartnerShell } from './pages/partner/PartnerShell';
 import { PartnerOverview } from './pages/partner/PartnerOverview';
+import { PartnerSuccessCenterPage } from './pages/partner/PartnerSuccessCenterPage';
 import { PartnerLinkPage } from './pages/partner/PartnerLinkPage';
 import { PartnerOrdersPage } from './pages/partner/PartnerOrdersPage';
 import { PartnerTeamOrdersPage } from './pages/partner/PartnerTeamOrdersPage';
@@ -21,6 +22,7 @@ import { PartnerMarketingPage } from './pages/partner/PartnerMarketingPage';
 import { PartnerGuidePage } from './pages/partner/PartnerGuidePage';
 import { PartnerProfilePage } from './pages/partner/PartnerProfilePage';
 import { PartnerGrowthCenterPage } from './pages/partner/PartnerGrowthCenterPage';
+import { PartnerAssistantPage } from './pages/partner/PartnerAssistantPage';
 import { SupervisorShell } from './pages/supervisor/SupervisorShell';
 import { SupervisorOverview } from './pages/supervisor/SupervisorOverview';
 import { SupervisorLinkPage } from './pages/supervisor/SupervisorLinkPage';
@@ -44,6 +46,7 @@ import { AdminWithdrawalsPage } from './pages/admin/AdminWithdrawalsPage';
 import { AdminAssetsPage } from './pages/admin/AdminAssetsPage';
 import { AdminSettingsPage } from './pages/admin/AdminSettingsPage';
 import { AdminReportsPage } from './pages/admin/AdminReportsPage';
+import { AdminReviewsPage } from './pages/admin/AdminReviewsPage';
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -74,6 +77,7 @@ export default function App() {
             <Route path="/partner/signup" element={<PartnerAuthPage initialMode="signup" />} />
             <Route path="/partner" element={<PartnerShell />}>
               <Route index element={<PartnerOverview />} />
+              <Route path="success" element={<PartnerSuccessCenterPage />} />
               <Route path="link" element={<PartnerLinkPage />} />
               <Route path="orders" element={<PartnerOrdersPage />} />
               <Route path="team-orders" element={<PartnerTeamOrdersPage />} />
@@ -84,6 +88,7 @@ export default function App() {
               <Route path="marketing" element={<PartnerMarketingPage />} />
               <Route path="guide" element={<PartnerGuidePage />} />
               <Route path="profile" element={<PartnerProfilePage />} />
+              <Route path="assistant" element={<PartnerAssistantPage />} />
             </Route>
             <Route path="/supervisor" element={<SupervisorShell />}>
               <Route index element={<SupervisorOverview />} />
@@ -108,6 +113,7 @@ export default function App() {
               <Route path="assets" element={<AdminAssetsPage />} />
               <Route path="settings" element={<AdminSettingsPage />} />
               <Route path="reports" element={<AdminReportsPage />} />
+              <Route path="reviews" element={<AdminReviewsPage />} />
             </Route>
             <Route path="*" element={<Navigate to="/store" replace />} />
           </Routes>

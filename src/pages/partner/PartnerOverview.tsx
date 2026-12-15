@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Layers, PackagePlus, Share2, Store } from 'lucide-react';
-import { CHART_COLORS, ORDER_SOURCES } from '../../data/seed';
+import { CHART_COLORS, DEFAULT_MARKETING_ASSETS, ORDER_SOURCES } from '../../data/seed';
 import { useApp } from '../../context/AppContext';
 import {
   computeNextRewardProgress,
@@ -10,6 +10,7 @@ import {
   formatCurrency,
   formatNumber,
 } from '../../utils/calculations';
+import { buildPartnerSuccessPlan } from '../../utils/partnerSuccess';
 import {
   Avatar,
   Button,
@@ -35,6 +36,8 @@ export function PartnerOverview() {
     teamOrders,
     teamMembers,
     partnerPayouts,
+    marketingAssets,
+    checklistFlags,
     publicSettings,
     partnerSettings,
     recordRecruitmentFunnelEvent,
@@ -85,6 +88,32 @@ export function PartnerOverview() {
       values: [...map.values()],
     };
   }, [partnerOrders]);
+
+  const successPlan = useMemo(() => {
+    if (!partnerAccount) return null;
+    return buildPartnerSuccessPlan({
+      partner: partnerAccount,
+      personalOrders: partnerOrders,
+      teamOrders,
+      teamMembers,
+      payouts: partnerPayouts,
+      checklistFlags,
+      marketingAssets,
+      fallbackMarketingAssets: DEFAULT_MARKETING_ASSETS,
+      publicSettings,
+      partnerSettings,
+    });
+  }, [
+    partnerAccount,
+    partnerOrders,
+    teamOrders,
+    teamMembers,
+    partnerPayouts,
+    checklistFlags,
+    marketingAssets,
+    publicSettings,
+    partnerSettings,
+  ]);
 
   if (!partnerAccount || !stats) return null;
 
@@ -170,6 +199,44 @@ export function PartnerOverview() {
           </div>
         </Card>
       </Reveal>
+
+      {successPlan && (
+        <section
+          aria-label="مركز نجاح المسوّقة"
+          className="rounded-[10px] border border-sand border-r-4 border-r-orchid-deep bg-white p-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2 text-[0.72rem]">
+                <span className="font-bold text-orchid-deep">مركز نجاحك</span>
+                <span className="text-mist">· {successPlan.stageLabel}</span>
+                <span className="text-mist tabular-nums">
+                  ({formatNumber(successPlan.completedStepsCount)} /{' '}
+                  {formatNumber(successPlan.totalStepsCount)} خطوات)
+                </span>
+              </div>
+              <p className="mt-1 text-[0.95rem] font-bold text-plum">
+                الخطوة الأهم الآن: {successPlan.primaryAction.title}
+              </p>
+            </div>
+            <div className="flex shrink-0 flex-wrap gap-2">
+              <Link
+                to="/partner/success"
+                className="btn btn-primary inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-4 py-2 text-[0.8rem]"
+              >
+                افتحي مركز نجاحك
+                <ArrowLeft className="size-4" />
+              </Link>
+              <Link
+                to={successPlan.primaryAction.ctaTo}
+                className="btn btn-ghost inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-3.5 py-2 text-[0.8rem]"
+              >
+                {successPlan.primaryAction.ctaLabel}
+              </Link>
+            </div>
+          </div>
+        </section>
+      )}
 
       <PartnerStartHereSection onOpenManualOrder={() => setManualOrderOpen(true)} />
 

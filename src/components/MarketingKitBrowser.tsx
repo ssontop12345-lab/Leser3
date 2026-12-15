@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Check,
   Copy,
@@ -31,7 +31,7 @@ import {
   Select,
 } from './ui/Primitives';
 
-type KitSectionKey = 'images' | 'video' | 'copy' | 'reply';
+export type KitSectionKey = 'images' | 'video' | 'copy' | 'reply';
 type SortMode = 'featured' | 'newest' | 'alpha';
 
 const SECTION_TABS: Array<{ key: KitSectionKey; label: string }> = [
@@ -44,21 +44,29 @@ const SECTION_TABS: Array<{ key: KitSectionKey; label: string }> = [
 export function MarketingKitBrowser({
   partnerSlug,
   mode = 'partner',
+  initialTab = 'images',
+  onTabChange,
   onAssetAction,
 }: {
   partnerSlug?: string;
   mode?: 'partner' | 'admin';
+  initialTab?: KitSectionKey;
+  onTabChange?: (nextTab: KitSectionKey) => void;
   onAssetAction?: (asset: MarketingAsset) => void;
 }) {
   const { marketingAssets, publicSettings, toast } = useApp();
   const { copy, copied } = useCopy();
-  const [tab, setTab] = useState<KitSectionKey>('images');
+  const [tab, setTab] = useState<KitSectionKey>(initialTab);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortMode, setSortMode] = useState<SortMode>('featured');
   const [lightboxAsset, setLightboxAsset] = useState<MarketingAsset | null>(null);
   const [shareFallbackAsset, setShareFallbackAsset] = useState<MarketingAsset | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [sharingId, setSharingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
 
   const fallbackAssets: MarketingAsset[] = useMemo(
     () =>
@@ -547,7 +555,10 @@ export function MarketingKitBrowser({
               <button
                 key={item.key}
                 type="button"
-                onClick={() => setTab(item.key)}
+                onClick={() => {
+                  setTab(item.key);
+                  onTabChange?.(item.key);
+                }}
                 className={cn(
                   'chip shrink-0 cursor-pointer border px-4 py-2 text-[0.82rem] font-semibold transition',
                   tab === item.key

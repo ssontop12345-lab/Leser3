@@ -610,6 +610,54 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidNewProductReview(data) {
+      return data.keys().hasAll([
+          'authorName', 'rating', 'comment', 'status',
+          'purchaseType', 'verifiedPurchase', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'authorName', 'city', 'rating', 'comment', 'status',
+          'purchaseType', 'verifiedPurchase', 'clientSubmissionKey',
+          'createdAt', 'updatedAt'
+        ])
+        && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 60
+        && (!('city' in data) || data.city == null || (data.city is string && data.city.size() <= 40))
+        && data.rating is int && data.rating >= 1 && data.rating <= 5
+        && data.comment is string && data.comment.size() >= 8 && data.comment.size() <= 800
+        && data.status == 'pending'
+        && data.purchaseType == 'visitor'
+        && data.verifiedPurchase == false
+        && (!('clientSubmissionKey' in data) || data.clientSubmissionKey == null || (data.clientSubmissionKey is string && data.clientSubmissionKey.size() >= 6 && data.clientSubmissionKey.size() <= 80))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProductReview(data) {
+      return data.keys().hasAll([
+          'authorName', 'rating', 'comment', 'status',
+          'purchaseType', 'verifiedPurchase', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'authorName', 'city', 'rating', 'comment', 'status',
+          'purchaseType', 'verifiedPurchase', 'clientSubmissionKey',
+          'moderationNote', 'moderatedBy', 'moderatedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 60
+        && (!('city' in data) || data.city == null || (data.city is string && data.city.size() <= 40))
+        && data.rating is int && data.rating >= 1 && data.rating <= 5
+        && data.comment is string && data.comment.size() >= 8 && data.comment.size() <= 800
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.purchaseType in ['visitor', 'verified']
+        && data.verifiedPurchase is bool
+        && (!('clientSubmissionKey' in data) || data.clientSubmissionKey == null || (data.clientSubmissionKey is string && data.clientSubmissionKey.size() >= 6 && data.clientSubmissionKey.size() <= 80))
+        && (!('moderationNote' in data) || data.moderationNote == null || (data.moderationNote is string && data.moderationNote.size() <= 300))
+        && (!('moderatedBy' in data) || data.moderatedBy == null || (data.moderatedBy is string && data.moderatedBy.size() <= 160))
+        && (!('moderatedAt' in data) || data.moderatedAt == null || data.moderatedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     match /test/connection {
       allow get: if true;
       allow write: if false;
@@ -1254,6 +1302,28 @@ service cloud.firestore {
         && incoming().adminInviteVisits == existing().adminInviteVisits + 1
         && incoming().updatedAt == request.time;
       allow delete: if false;
+    }
+
+    match /productReviews/{reviewId} {
+      allow get: if isValidId(reviewId) && (isAdmin() || existing().status == 'approved');
+      allow list: if isAdmin() || resource.data.status == 'approved';
+      allow create: if isValidId(reviewId)
+        && isValidNewProductReview(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(reviewId)
+        && isAdmin()
+        && isValidProductReview(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'purchaseType', 'verifiedPurchase',
+          'moderationNote', 'moderatedBy', 'moderatedAt', 'updatedAt'
+        ])
+        && incoming().authorName == existing().authorName
+        && incoming().rating == existing().rating
+        && incoming().comment == existing().comment
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(reviewId) && isAdmin();
     }
   }
 }

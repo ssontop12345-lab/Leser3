@@ -38,3 +38,12 @@
 14. **Existing Supervisor Signing Up as Sales Partner**: Account with existing `/recruitmentSupervisors/{uid}` attempts to create `/salesPartners/{uid}` via `/recruit/:code`.
 15. **Non-Admin Listing/Creating Invites or Reusing Expired/Revoked/Exhausted Invite**: Supervisor or regular user attempts `setDoc('/supervisorInvites/inv_fake', ...)` or `list('/supervisorInvites')` or redeems an expired/revoked invite.
 
+## 4. Customer Reviews Security (`/productReviews/{reviewId}`)
+16. **Moderation-Before-Publish & PII Exclusion**:
+    - Public/anonymous visitors may create `/productReviews/{reviewId}` ONLY with `status == 'pending'`, `purchaseType == 'visitor'`, `verifiedPurchase == false`, integer `rating` in `1..5`, bounded `authorName`/`comment`/`city`, and server timestamps (`request.time`).
+    - Public `get`/`list` is restricted strictly to `status == 'approved'` (unless `isAdmin()`). Pending or rejected reviews are unreadable to public visitors, sales partners, and supervisors.
+    - Non-admins cannot update (`approve`/`reject`/forge `verifiedPurchase`) or delete any review.
+    - Admin updates cannot alter original customer `authorName`, `rating`, `comment`, or `createdAt` — only moderation metadata (`status`, `purchaseType`, `verifiedPurchase`, `moderationNote`, `moderatedBy`, `moderatedAt`, `updatedAt`).
+    - No phone numbers, emails, or order codes are stored in `productReviews`.
+
+

@@ -150,9 +150,32 @@ const dirtyDozenExpectations: Array<{
       assert.match(rules, /match \/supervisorTrainingProgress\/\{uid\}[\s\S]*allow create: if isValidId\(uid\)[\s\S]*isRegisteredSupervisor\(\)/);
     },
   },
+  {
+    id: 18,
+    title: 'Product reviews public reads restricted to approved reviews only while pending/rejected remain admin-only',
+    verify: (rules) => {
+      assert.match(rules, /match \/productReviews\/\{reviewId\}[\s\S]*allow get: if isValidId\(reviewId\) && \(isAdmin\(\) \|\| existing\(\)\.status == 'approved'\)/);
+      assert.match(rules, /match \/productReviews\/\{reviewId\}[\s\S]*allow list: if isAdmin\(\) \|\| resource\.data\.status == 'approved'/);
+    },
+  },
+  {
+    id: 19,
+    title: 'Product review creation enforces pending status, non-verified visitor default, and bounded integer rating',
+    verify: (rules) => {
+      assert.match(rules, /function isValidNewProductReview\(data\)[\s\S]*data\.status == 'pending'[\s\S]*data\.purchaseType == 'visitor'[\s\S]*data\.verifiedPurchase == false[\s\S]*data\.rating is int && data\.rating >= 1 && data\.rating <= 5/);
+    },
+  },
+  {
+    id: 20,
+    title: 'Product review moderation updates and deletion restricted strictly to primary admin without altering author text',
+    verify: (rules) => {
+      assert.match(rules, /match \/productReviews\/\{reviewId\}[\s\S]*allow update: if isValidId\(reviewId\)[\s\S]*isAdmin\(\)[\s\S]*incoming\(\)\.authorName == existing\(\)\.authorName[\s\S]*incoming\(\)\.rating == existing\(\)\.rating[\s\S]*incoming\(\)\.comment == existing\(\)\.comment/);
+      assert.match(rules, /match \/productReviews\/\{reviewId\}[\s\S]*allow delete: if isValidId\(reviewId\) && isAdmin\(\)/);
+    },
+  },
 ];
 
-test('Security spec and hardened Firestore rules satisfy all Dirty Dozen + Invite invariants', () => {
+test('Security spec and hardened Firestore rules satisfy all Dirty Dozen + Invite + Reviews invariants', () => {
   assert.equal(fs.existsSync(SPEC_PATH), true, 'security_spec.md must exist');
   assert.equal(fs.existsSync(RULES_PATH), true, 'firestore.rules must exist');
   const rules = fs.readFileSync(RULES_PATH, 'utf8');

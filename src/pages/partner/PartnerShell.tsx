@@ -14,6 +14,7 @@ const PARTNER_NAV: Array<{
   end?: boolean;
 }> = [
   { to: '/partner', label: 'لوحتي الرئيسية', mobileLabel: 'الرئيسية', icon: 'store', end: true },
+  { to: '/partner/success', label: 'مركز نجاحك', mobileLabel: 'نجاحك', icon: 'badgeCheck' },
   { to: '/partner/link', label: 'روابطي التسويقية', icon: 'link' },
   { to: '/partner/team', label: 'فريقي (مستوى ١)', icon: 'users' },
   { to: '/partner/growth', label: 'مركز نمو فريقي', icon: 'trending' },
@@ -24,9 +25,10 @@ const PARTNER_NAV: Array<{
   { to: '/partner/rewards', label: 'نقاطي والمكافآت', icon: 'trophy' },
   { to: '/partner/guide', label: 'المساعدة', icon: 'lightbulb' },
   { to: '/partner/profile', label: 'حسابي', icon: 'user' },
+  { to: '/partner/assistant', label: 'المساعد التسويقي الذكي', icon: 'sparkles' },
 ];
 
-const MOBILE_NAV = [PARTNER_NAV[0], PARTNER_NAV[4], PARTNER_NAV[6], PARTNER_NAV[7]];
+const MOBILE_NAV = [PARTNER_NAV[0], PARTNER_NAV[5], PARTNER_NAV[7], PARTNER_NAV[8]];
 
 export function PartnerShell() {
   const {

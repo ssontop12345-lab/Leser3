@@ -16,6 +16,7 @@ const ADMIN_NAV = [
   { to: '/admin/assets', label: 'المواد التسويقية', icon: 'layers' },
   { to: '/admin/settings', label: 'الإعدادات', icon: 'settings' },
   { to: '/admin/reports', label: 'التقارير والأرباح', icon: 'trending' },
+  { to: '/admin/reviews', label: 'إدارة التقييمات', icon: 'message' },
 ];
 
 const MOBILE_ADMIN_NAV = [ADMIN_NAV[0], ADMIN_NAV[3], ADMIN_NAV[6], ADMIN_NAV[8]];

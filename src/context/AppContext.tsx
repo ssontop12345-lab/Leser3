@@ -58,6 +58,7 @@ import type {
   ManualOrderInput,
   MarketingAsset,
   NewOrderInput,
+  NewProductReviewInput,
   Order,
   OrderStatus,
   OrderStatusHistoryEntry,
@@ -67,6 +68,8 @@ import type {
   PayoutRequest,
   PayoutStatus,
   PrivateSettings,
+  ProductReview,
+  ProductReviewStatus,
   PublicSettings,
   RecruitmentAsset,
   RecruitmentFunnelEvent,
@@ -88,6 +91,12 @@ import type {
   ToastKind,
   ToastMessage,
 } from '../types';
+import {
+  buildReviewFingerprint,
+  checkReviewAntiSpamGuard,
+  recordReviewSubmissionGuard,
+  validateReviewInput,
+} from '../utils/reviews';
 import { DEFAULT_TRAINING_MATERIALS } from '../utils/supervisorTraining';
 import {
   buildSlugAndCode,
@@ -193,6 +202,8 @@ interface AppContextValue {
   allRewardRequests: RewardRequest[];
   auditLogs: AuditLog[];
   adminInviteVisits: number;
+  approvedReviews: ProductReview[];
+  allReviews: ProductReview[];
   // Auth & onboarding actions
   signInWithGoogle: () => Promise<User | null>;
   logout: () => Promise<void>;
@@ -354,6 +365,16 @@ interface AppContextValue {
   deleteSupervisorTrainingMaterial: (materialId: string) => Promise<boolean>;
   seedDefaultSupervisorTrainingMaterials: () => Promise<boolean>;
   bumpSupervisorTrainingVersion: () => Promise<boolean>;
+  // Product Reviews actions
+  submitProductReview: (
+    input: NewProductReviewInput,
+  ) => Promise<{ ok: boolean; error?: string }>;
+  moderateProductReview: (
+    reviewId: string,
+    decision: Exclude<ProductReviewStatus, 'pending'>,
+    options?: { moderationNote?: string; verifiedPurchase?: boolean },
+  ) => Promise<boolean>;
+  deleteProductReview: (reviewId: string) => Promise<boolean>;
   // UI helpers
   toasts: ToastMessage[];
   toast: (text: string, kind?: ToastKind) => void;
@@ -446,6 +467,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [allRewardRequests, setAllRewardRequests] = useState<RewardRequest[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [adminInviteVisits, setAdminInviteVisits] = useState<number>(0);
+  const [approvedReviews, setApprovedReviews] = useState<ProductReview[]>([]);
+  const [allReviews, setAllReviews] = useState<ProductReview[]>([]);
 
   const [pendingInviteUid, setPendingInviteUid] = useState<string | null>(() => {
     return getValidStoredInvite()?.inviterUid ?? null;
@@ -523,6 +546,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
       },
       (error) => handleFirestoreError(error, OperationType.GET, path),
+    );
+    return unsub;
+  }, []);
+
+  // Approved storefront product reviews listener (public, read-only, strictly status == 'approved')
+  useEffect(() => {
+    const path = 'productReviews';
+    const q = query(
+      collection(db, path),
+      where('status', '==', 'approved'),
+      limit(60),
+    );
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        setApprovedReviews(
+          sortByCreatedDesc(
+            snap.docs.map((d) => ({
+              id: d.id,
+              ...(d.data() as Omit<ProductReview, 'id'>),
+            })),
+          ),
+        );
+      },
+      (error) => handleFirestoreError(error, OperationType.LIST, path),
     );
     return unsub;
   }, []);
@@ -1037,6 +1085,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setAllRewardRequests([]);
       setAuditLogs([]);
       setAdminInviteVisits(0);
+      setAllReviews([]);
       return;
     }
 
@@ -1240,6 +1289,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       },
     );
 
+    const unsubReviews = onSnapshot(
+      query(collection(db, 'productReviews'), limit(150)),
+      (snap) => {
+        setAllReviews(
+          sortByCreatedDesc(
+            snap.docs.map((d) => ({
+              id: d.id,
+              ...(d.data() as Omit<ProductReview, 'id'>),
+            })),
+          ),
+        );
+      },
+      (error) => handleFirestoreError(error, OperationType.LIST, 'productReviews'),
+    );
+
     return () => {
       unsubPriv();
       unsubOrders();
@@ -1255,6 +1319,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       unsubRewards();
       unsubAudit();
       unsubRecruitStats();
+      unsubReviews();
     };
   }, [authReady, firebaseUser, isAdmin]);
 
@@ -4817,6 +4882,135 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [isAdmin, partnerSettings, toast, writeAudit]);
 
+  const submitProductReview = useCallback(
+    async (
+      input: NewProductReviewInput,
+    ): Promise<{ ok: boolean; error?: string }> => {
+      const validation = validateReviewInput(input);
+      if (!validation.ok || !validation.cleaned) {
+        const firstErr =
+          validation.errors.authorName ||
+          validation.errors.rating ||
+          validation.errors.comment ||
+          validation.errors.city ||
+          'تحققي من بيانات التقييم وحاولي مرة ثانية.';
+        return { ok: false, error: firstErr };
+      }
+
+      const guard = checkReviewAntiSpamGuard({
+        authorName: validation.cleaned.authorName,
+        comment: validation.cleaned.comment,
+      });
+      if (!guard.allowed) {
+        return { ok: false, error: guard.reason ?? 'يرجى الانتظار قبل إرسال تقييم جديد.' };
+      }
+
+      const reviewId = makeId('rev');
+      const clientSubmissionKey = buildReviewFingerprint(
+        validation.cleaned.authorName,
+        validation.cleaned.comment,
+      );
+
+      try {
+        await setDoc(doc(db, 'productReviews', reviewId), {
+          authorName: validation.cleaned.authorName,
+          city: validation.cleaned.city,
+          rating: validation.cleaned.rating,
+          comment: validation.cleaned.comment,
+          status: 'pending',
+          purchaseType: 'visitor',
+          verifiedPurchase: false,
+          clientSubmissionKey,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+
+        recordReviewSubmissionGuard({
+          authorName: validation.cleaned.authorName,
+          comment: validation.cleaned.comment,
+        });
+
+        toast('تم استلام تقييمج وسينشر بعد مراجعة الإدارة.', 'ok');
+        return { ok: true };
+      } catch (err) {
+        console.error('Review submission failed:', err);
+        return {
+          ok: false,
+          error: 'تعذّر إرسال التقييم حالياً، تحققي من الاتصال وحاولي مجدداً.',
+        };
+      }
+    },
+    [toast],
+  );
+
+  const moderateProductReview = useCallback(
+    async (
+      reviewId: string,
+      decision: Exclude<ProductReviewStatus, 'pending'>,
+      options: { moderationNote?: string; verifiedPurchase?: boolean } = {},
+    ): Promise<boolean> => {
+      if (!isAdmin || !firebaseUser?.email) return false;
+      const target = allReviews.find((r) => r.id === reviewId);
+      const nextVerified =
+        typeof options.verifiedPurchase === 'boolean'
+          ? options.verifiedPurchase
+          : Boolean(target?.verifiedPurchase);
+      const cleanNote = (options.moderationNote ?? '').trim().slice(0, 300);
+
+      try {
+        await updateDoc(doc(db, 'productReviews', reviewId), {
+          status: decision,
+          verifiedPurchase: nextVerified,
+          purchaseType: nextVerified ? 'verified' : 'visitor',
+          moderationNote: cleanNote || null,
+          moderatedBy: firebaseUser.email,
+          moderatedAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+
+        await setDoc(
+          doc(db, 'auditLogs', makeId('aud')),
+          writeAudit(
+            `moderate_review_${decision}`,
+            'productReview',
+            reviewId,
+            `${decision === 'approved' ? 'اعتماد ونشر' : 'رفض'} تقييم (${target?.authorName ?? reviewId})${cleanNote ? ` — ${cleanNote}` : ''}`,
+          ),
+        );
+
+        toast(decision === 'approved' ? 'تم نشر التقييم بالمتجر.' : 'تم رفض التقييم.');
+        return true;
+      } catch (err) {
+        handleFirestoreError(err, OperationType.UPDATE, `productReviews/${reviewId}`);
+      }
+    },
+    [allReviews, firebaseUser?.email, isAdmin, toast, writeAudit],
+  );
+
+  const deleteProductReview = useCallback(
+    async (reviewId: string): Promise<boolean> => {
+      if (!isAdmin) return false;
+      const target = allReviews.find((r) => r.id === reviewId);
+      try {
+        await deleteDoc(doc(db, 'productReviews', reviewId));
+        await setDoc(
+          doc(db, 'auditLogs', makeId('aud')),
+          writeAudit(
+            'delete_product_review',
+            'productReview',
+            reviewId,
+            `حذف تقييم (${target?.authorName ?? reviewId})`,
+          ),
+        );
+        toast('تم حذف التقييم نهائياً.');
+        return true;
+      } catch (err) {
+        handleFirestoreError(err, OperationType.DELETE, `productReviews/${reviewId}`);
+      }
+    },
+    [allReviews, isAdmin, toast, writeAudit],
+  );
+
   const value = useMemo<AppContextValue>(
     () => ({
       authReady,
@@ -4860,6 +5054,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       allRewardRequests,
       auditLogs,
       adminInviteVisits,
+      approvedReviews,
+      allReviews,
       signInWithGoogle,
       logout,
       pendingInviteUid,
@@ -4927,6 +5123,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       deleteSupervisorTrainingMaterial,
       seedDefaultSupervisorTrainingMaterials,
       bumpSupervisorTrainingVersion,
+      submitProductReview,
+      moderateProductReview,
+      deleteProductReview,
       toasts,
       toast,
     }),
@@ -4972,6 +5171,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       allRewardRequests,
       auditLogs,
       adminInviteVisits,
+      approvedReviews,
+      allReviews,
       signInWithGoogle,
       logout,
       pendingInviteUid,
@@ -5039,6 +5240,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       deleteSupervisorTrainingMaterial,
       seedDefaultSupervisorTrainingMaterials,
       bumpSupervisorTrainingVersion,
+      submitProductReview,
+      moderateProductReview,
+      deleteProductReview,
       toasts,
       toast,
     ],
