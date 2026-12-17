@@ -1,10 +1,21 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AlertTriangle, Check, LogOut, Shield, ShieldAlert, Store } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import type { SupervisorInvite, SupervisorInvitePublic } from '../types';
 import { formatArabicDate, formatNumber } from '../utils/calculations';
 import { evaluateSupervisorInviteEligibility } from '../utils/recruitment';
+import {
+  buildInviteAttemptKey,
+  clearPendingSupervisorInviteIntent,
+  decideSupervisorInvitePostAuthAction,
+  getValidPendingSupervisorInviteIntent,
+  hasRedeemedSupervisorInviteInSession,
+  markRedeemedSupervisorInviteInSession,
+  resolveSafePostInviteRedirect,
+  resolveSupervisorDisplayNameFromAuth,
+  savePendingSupervisorInviteIntent,
+} from '../utils/supervisorInviteFlow';
 import { Button, Card, cn, Field, Icon, Input, Reveal } from '../components/ui/Primitives';
 
 function GoogleGlyph({ className }: { className?: string }) {
@@ -52,19 +63,33 @@ export function SupervisorInvitePage() {
   const [loadingInvite, setLoadingInvite] = useState(true);
   const [invitePublic, setInvitePublic] = useState<SupervisorInvitePublic | null>(null);
   const [invitePrivate, setInvitePrivate] = useState<SupervisorInvite | null>(null);
+  const [privateLoadedKey, setPrivateLoadedKey] = useState<string | null>(null);
   const [emailDenied, setEmailDenied] = useState(false);
 
   const [displayName, setDisplayName] = useState('');
   const [preferredCode, setPreferredCode] = useState('');
   const [nameError, setNameError] = useState('');
+  const [authNotice, setAuthNotice] = useState('');
   const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [autoActivating, setAutoActivating] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
+  const autoAttemptedKeysRef = useRef<Set<string>>(new Set());
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
     setLoadingInvite(true);
     setEmailDenied(false);
+    setInvitePrivate(null);
+    setPrivateLoadedKey(null);
     void fetchSupervisorInvitePublic(token).then((pub) => {
       if (!active) return;
       setInvitePublic(pub);
@@ -75,34 +100,32 @@ export function SupervisorInvitePage() {
     };
   }, [token, fetchSupervisorInvitePublic]);
 
+  const expectedPrivateKey =
+    authReady && firebaseUser && invitePublic && !partnerAccount && !supervisorAccount && !isAdmin
+      ? `${firebaseUser.uid}:${token}`
+      : null;
+
   useEffect(() => {
     let active = true;
-    if (!authReady || !firebaseUser || !invitePublic) {
+    if (!expectedPrivateKey) {
       setInvitePrivate(null);
       setEmailDenied(false);
-      return;
-    }
-    if (partnerAccount || supervisorAccount || isAdmin) {
       return;
     }
     void fetchSupervisorInvitePrivate(token).then((res) => {
       if (!active) return;
       setInvitePrivate(res.invite);
       setEmailDenied(res.emailDenied);
+      setPrivateLoadedKey(expectedPrivateKey);
     });
     return () => {
       active = false;
     };
-  }, [
-    authReady,
-    firebaseUser,
-    invitePublic,
-    partnerAccount,
-    supervisorAccount,
-    isAdmin,
-    token,
-    fetchSupervisorInvitePrivate,
-  ]);
+  }, [expectedPrivateKey, token, fetchSupervisorInvitePrivate]);
+
+  const loadingPrivateInvite = Boolean(
+    expectedPrivateKey && privateLoadedKey !== expectedPrivateKey,
+  );
 
   useEffect(() => {
     if (firebaseUser?.displayName && !displayName) {
@@ -127,6 +150,129 @@ export function SupervisorInvitePage() {
     });
   }, [invitePublic, invitePrivate, firebaseUser?.email, partnerAccount, supervisorAccount, isAdmin]);
 
+  const pendingIntent = getValidPendingSupervisorInviteIntent();
+  const hasPendingOAuthIntentForToken = Boolean(
+    pendingIntent && pendingIntent.token === token.trim(),
+  );
+  const resolvedAuthDisplayName = resolveSupervisorDisplayNameFromAuth({
+    draftDisplayName: pendingIntent?.displayName || displayName,
+    authDisplayName: firebaseUser?.displayName,
+    authEmail: firebaseUser?.email,
+  });
+
+  const postAuthAction = useMemo(
+    () =>
+      decideSupervisorInvitePostAuthAction({
+        authReady,
+        firebaseUserUid: firebaseUser?.uid ?? null,
+        loadingInvite,
+        loadingPrivateInvite,
+        partnerLoading,
+        supervisorLoading,
+        hasPartnerAccount: Boolean(partnerAccount),
+        hasSupervisorAccount: Boolean(supervisorAccount),
+        isAdmin,
+        emailDenied,
+        eligibility,
+        hasPendingOAuthIntentForToken,
+        alreadyAttemptedAutoAccept: Boolean(
+          firebaseUser?.uid &&
+            (autoAttemptedKeysRef.current.has(buildInviteAttemptKey(firebaseUser.uid, token)) ||
+              hasRedeemedSupervisorInviteInSession(firebaseUser.uid, token)),
+        ),
+        resolvedDisplayName: resolvedAuthDisplayName,
+      }),
+    [
+      authReady,
+      firebaseUser?.uid,
+      loadingInvite,
+      loadingPrivateInvite,
+      partnerLoading,
+      supervisorLoading,
+      partnerAccount,
+      supervisorAccount,
+      isAdmin,
+      emailDenied,
+      eligibility,
+      hasPendingOAuthIntentForToken,
+      token,
+      resolvedAuthDisplayName,
+    ],
+  );
+
+  useEffect(() => {
+    if (postAuthAction === 'redirect_supervisor') {
+      clearPendingSupervisorInviteIntent();
+      navigate(resolveSafePostInviteRedirect('/supervisor'), { replace: true });
+      return;
+    }
+
+    if (
+      postAuthAction === 'show_partner_conflict' ||
+      postAuthAction === 'show_admin' ||
+      postAuthAction === 'show_blocked'
+    ) {
+      clearPendingSupervisorInviteIntent();
+      return;
+    }
+
+    if (postAuthAction !== 'auto_accept_and_redirect' || !firebaseUser) {
+      return;
+    }
+
+    const attemptKey = buildInviteAttemptKey(firebaseUser.uid, token);
+    if (autoAttemptedKeysRef.current.has(attemptKey)) {
+      return;
+    }
+    autoAttemptedKeysRef.current.add(attemptKey);
+
+    setAutoActivating(true);
+    setSubmitError('');
+
+    const currentUid = firebaseUser.uid;
+    const codeDraft = pendingIntent?.preferredCode || preferredCode.trim() || undefined;
+    const safeTarget = resolveSafePostInviteRedirect(pendingIntent?.postAuthRedirect);
+
+    void acceptSupervisorInvite({
+      token,
+      displayName: resolvedAuthDisplayName,
+      preferredCode: codeDraft,
+    })
+      .then((ok) => {
+        clearPendingSupervisorInviteIntent();
+        if (ok) {
+          markRedeemedSupervisorInviteInSession(currentUid, token);
+          if (mountedRef.current) {
+            navigate(safeTarget, { replace: true });
+          }
+          return;
+        }
+        if (mountedRef.current) {
+          setAutoActivating(false);
+          setSubmitError('تعذّر إكمال تفعيل حساب مشرف الاستقطاب. راجعي تفاصيل الدعوة أو حاولي مجدداً.');
+        }
+      })
+      .catch(() => {
+        clearPendingSupervisorInviteIntent();
+        if (mountedRef.current) {
+          setAutoActivating(false);
+          setSubmitError(
+            'تعذّر إكمال تفعيل حساب مشرف الاستقطاب. تحقّقي من صلاحية الدعوة والاتصال وحاولي مجدداً.',
+          );
+        }
+      });
+  }, [
+    postAuthAction,
+    firebaseUser,
+    token,
+    pendingIntent?.preferredCode,
+    pendingIntent?.postAuthRedirect,
+    preferredCode,
+    resolvedAuthDisplayName,
+    acceptSupervisorInvite,
+    navigate,
+  ]);
+
   const handleActivate = async (e: React.FormEvent) => {
     e.preventDefault();
     const clean = displayName.trim();
@@ -143,8 +289,12 @@ export function SupervisorInvitePage() {
         displayName: clean,
         preferredCode: preferredCode.trim() || undefined,
       });
+      clearPendingSupervisorInviteIntent();
       if (ok) {
-        navigate('/supervisor', { replace: true });
+        if (firebaseUser) {
+          markRedeemedSupervisorInviteInSession(firebaseUser.uid, token);
+        }
+        navigate(resolveSafePostInviteRedirect('/supervisor'), { replace: true });
       }
     } catch {
       setSubmitError('تعذّر إكمال تفعيل حساب مشرف الاستقطاب. تحقّقي من صلاحية الدعوة والاتصال وحاولي مجدداً.');
@@ -194,9 +344,17 @@ export function SupervisorInvitePage() {
               </Link>
             </div>
 
-            {loadingInvite || !authReady || partnerLoading || supervisorLoading ? (
+            {loadingInvite ||
+            !authReady ||
+            partnerLoading ||
+            supervisorLoading ||
+            loadingPrivateInvite ||
+            autoActivating ||
+            postAuthAction === 'redirect_supervisor' ? (
               <div className="py-12 text-center text-sm text-mist">
-                دا نتحقق من صلاحية رابط الدعوة...
+                {autoActivating || postAuthAction === 'redirect_supervisor'
+                  ? 'تم التحقق بنجاح — دا نفتح مركز مشرف الاستقطاب...'
+                  : 'دا نتحقق من صلاحية رابط الدعوة...'}
               </div>
             ) : preAuthBlockedReason ? (
               <div className="mt-6 space-y-4 text-center">
@@ -254,13 +412,37 @@ export function SupervisorInvitePage() {
                   </p>
                 </div>
 
+                {authNotice && (
+                  <div
+                    role="status"
+                    className="rounded-xl border border-[#eaa9b7] bg-[#fbe4e9]/75 px-3.5 py-2.5 text-xs leading-relaxed text-[#8d3c50]"
+                  >
+                    {authNotice}
+                  </div>
+                )}
+
                 <button
                   type="button"
                   disabled={signingIn}
                   onClick={async () => {
+                    setAuthNotice('');
+                    setSubmitError('');
                     setSigningIn(true);
+                    savePendingSupervisorInviteIntent({
+                      token,
+                      redirectPending: false,
+                      displayName: displayName.trim() || undefined,
+                      preferredCode: preferredCode.trim() || undefined,
+                    });
                     try {
-                      await signInWithGoogle();
+                      const signedUser = await signInWithGoogle({ allowRedirectFallback: true });
+                      const currentIntent = getValidPendingSupervisorInviteIntent();
+                      if (!signedUser && !currentIntent?.redirectPending) {
+                        clearPendingSupervisorInviteIntent();
+                        setAuthNotice(
+                          'لم يكتمل تسجيل الدخول بحساب Google. لم يتم منح أي صلاحية، ويمكنك المحاولة مجدداً.',
+                        );
+                      }
                     } finally {
                       setSigningIn(false);
                     }

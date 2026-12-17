@@ -8,8 +8,10 @@ import React, {
   useState,
 } from 'react';
 import {
+  getRedirectResult,
   onAuthStateChanged,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   type User,
 } from 'firebase/auth';
@@ -129,6 +131,12 @@ import {
   saveFirstValidSupervisorReferral,
 } from '../utils/recruitment';
 import {
+  clearPendingSupervisorInviteIntent,
+  getValidPendingSupervisorInviteIntent,
+  markRedeemedSupervisorInviteInSession,
+  savePendingSupervisorInviteIntent,
+} from '../utils/supervisorInviteFlow';
+import {
   clampText,
   createOrderAttemptTokens,
   isUncertainOrderError,
@@ -205,7 +213,7 @@ interface AppContextValue {
   approvedReviews: ProductReview[];
   allReviews: ProductReview[];
   // Auth & onboarding actions
-  signInWithGoogle: () => Promise<User | null>;
+  signInWithGoogle: (options?: { allowRedirectFallback?: boolean }) => Promise<User | null>;
   logout: () => Promise<void>;
   pendingInviteUid: string | null;
   pendingSupervisorUid: string | null;
@@ -486,6 +494,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const manualOrderLockRef = useRef(false);
   const recordedFunnelKeysRef = useRef<Set<string>>(new Set());
   const loggedConflictTokensRef = useRef<Set<string>>(new Set());
+  const acceptingSupervisorInviteRef = useRef<Map<string, Promise<boolean>>>(new Map());
 
   const toast = useCallback((text: string, kind: ToastKind = 'ok') => {
     const id = nextToastSeq.current++;
@@ -500,8 +509,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     void testConnection();
   }, []);
 
-  // Auth listener
+  // Auth listener & OAuth redirect completion recovery
   useEffect(() => {
+    void getRedirectResult(auth).catch((err) => {
+      const code = (err as { code?: string })?.code ?? '';
+      if (code && !code.includes('no-auth-event')) {
+        clearPendingSupervisorInviteIntent();
+        toast('تعذّر إكمال تسجيل الدخول بحساب Google، يرجى المحاولة مجدداً.', 'warn');
+      }
+    });
+
     const unsub = onAuthStateChanged(auth, (user) => {
       setFirebaseUser(user);
       if (!user) {
@@ -524,7 +541,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setAuthReady(true);
     });
     return unsub;
-  }, []);
+  }, [toast]);
 
   // Public settings listener
   useEffect(() => {
@@ -1323,22 +1340,55 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
   }, [authReady, firebaseUser, isAdmin]);
 
-  const signInWithGoogle = useCallback(async (): Promise<User | null> => {
-    try {
-      const cred = await signInWithPopup(auth, googleProvider);
-      return cred.user;
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : '';
-      if (msg.includes('popup-closed-by-user')) {
-        toast('انسدت نافذة تسجيل الدخول قبل ما يكتمل.', 'info');
-      } else {
-        toast('تعذّر تسجيل الدخول بحساب كوكل، حاولي مرة ثانية.', 'warn');
+  const signInWithGoogle = useCallback(
+    async (options?: { allowRedirectFallback?: boolean }): Promise<User | null> => {
+      try {
+        const cred = await signInWithPopup(auth, googleProvider);
+        return cred.user;
+      } catch (err) {
+        const code = (err as { code?: string })?.code ?? '';
+        const msg = err instanceof Error ? err.message : '';
+        const canUseRedirect =
+          Boolean(options?.allowRedirectFallback) &&
+          typeof window !== 'undefined' &&
+          window.self === window.top &&
+          (code === 'auth/popup-blocked' ||
+            code === 'auth/operation-not-supported-in-this-environment' ||
+            msg.includes('popup-blocked'));
+
+        if (canUseRedirect) {
+          const pendingInvite = getValidPendingSupervisorInviteIntent();
+          if (pendingInvite) {
+            savePendingSupervisorInviteIntent({
+              ...pendingInvite,
+              redirectPending: true,
+            });
+          }
+          try {
+            await signInWithRedirect(auth, googleProvider);
+            return null;
+          } catch {
+            clearPendingSupervisorInviteIntent();
+          }
+        }
+
+        if (
+          code === 'auth/popup-closed-by-user' ||
+          code === 'auth/cancelled-popup-request' ||
+          msg.includes('popup-closed-by-user')
+        ) {
+          toast('انسدت نافذة تسجيل الدخول قبل ما يكتمل.', 'info');
+        } else {
+          toast('تعذّر تسجيل الدخول بحساب كوكل، حاولي مرة ثانية.', 'warn');
+        }
+        return null;
       }
-      return null;
-    }
-  }, [toast]);
+    },
+    [toast],
+  );
 
   const logout = useCallback(async () => {
+    clearPendingSupervisorInviteIntent();
     await signOut(auth);
     toast('تم تسجيل الخروج', 'info');
   }, [toast]);
@@ -3552,170 +3602,215 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return false;
       }
 
-      let pubInviteSnap;
-      let privInviteSnap;
-      let partnerSnap;
-      let supSnap;
-      try {
-        [pubInviteSnap, privInviteSnap, partnerSnap, supSnap] = await Promise.all([
-          getDoc(doc(db, 'supervisorInvitePublic', cleanToken)),
-          getDoc(doc(db, 'supervisorInvites', cleanToken)).catch(() => null),
-          getDoc(doc(db, 'salesPartners', user.uid)),
-          getDoc(doc(db, 'recruitmentSupervisors', user.uid)),
-        ]);
-      } catch (err) {
-        handleFirestoreError(err, OperationType.GET, `supervisorInvitePublic/${cleanToken}`);
+      const attemptKey = `${user.uid}:${cleanToken}`;
+      const existingInFlight = acceptingSupervisorInviteRef.current.get(attemptKey);
+      if (existingInFlight) {
+        return existingInFlight;
       }
 
-      const invitePublic = pubInviteSnap.exists()
-        ? ({
-            id: pubInviteSnap.id,
-            ...(pubInviteSnap.data() as Omit<SupervisorInvitePublic, 'id'>),
-          } satisfies SupervisorInvitePublic)
-        : null;
-      const invitePrivate =
-        privInviteSnap && privInviteSnap.exists()
-          ? ({
-              id: privInviteSnap.id,
-              ...(privInviteSnap.data() as Omit<SupervisorInvite, 'id'>),
-            } satisfies SupervisorInvite)
-          : null;
-
-      if (partnerSnap.exists()) {
-        void logSupervisorInvitePartnerConflict(cleanToken);
-        toast(
-          'هذا الحساب مسجّل مسبقاً كشريكة مبيعات — لا يتم تحويله تلقائياً، يتطلب مراجعة إدارية.',
-          'warn',
-        );
-        return false;
-      }
-
-      if (invitePublic && invitePublic.emailRestricted && !invitePrivate) {
-        toast('هذه الدعوة مخصصة لبريد إلكتروني محدد ولا تطابق حسابك الحالي.', 'warn');
-        return false;
-      }
-
-      const eligibility = evaluateSupervisorInviteEligibility({
-        invitePublic,
-        invitePrivate,
-        userEmail: user.email,
-        hasExistingPartnerAccount: partnerSnap.exists(),
-        hasExistingSupervisorAccount: supSnap.exists(),
-        isAdmin: isPrimaryAdminUser(user),
-      });
-
-      if (!eligibility.valid) {
-        const reasonMap: Record<string, string> = {
-          not_found: 'رابط الدعوة غير موجود.',
-          revoked: 'تم إلغاء رابط الدعوة من الإدارة.',
-          expired: 'انتهت صلاحية رابط الدعوة.',
-          exhausted: 'استُنفد الحد الأقصى لاستخدام هذا الرابط.',
-          email_mismatch: 'هذه الدعوة مخصصة لبريد إلكتروني مختلف.',
-          existing_partner: 'هذا الحساب مسجّل مسبقاً كشريكة مبيعات — يتطلب مراجعة إدارية.',
-          already_supervisor: 'هذا الحساب مفعّل مسبقاً كمشرف استقطاب.',
-          admin_account: 'حساب الإدارة الرئيسي لا يسجّل كمشرف عبر رابط دعوة.',
-        };
-        toast(reasonMap[eligibility.reason] || 'تعذّر قبول الدعوة.', 'warn');
-        return false;
-      }
-
-      if (!invitePublic || !invitePrivate) {
-        toast('تعذّر قراءة بيانات الدعوة.', 'warn');
-        return false;
-      }
-
-      const prefixClean = invitePrivate.codePrefix
-        ? invitePrivate.codePrefix.toUpperCase().replace(/[^A-Z0-9_-]/g, '')
-        : '';
-      const prefClean = input.preferredCode
-        ? input.preferredCode.toUpperCase().replace(/[^A-Z0-9_-]/g, '')
-        : '';
-      const shortUid = user.uid.replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase() || 'SUP';
-      let finalCode =
-        prefClean.length >= 3 && /[A-Z0-9]/.test(prefClean)
-          ? prefClean.slice(0, 36)
-          : prefixClean.length >= 2 && /[A-Z0-9]/.test(prefixClean)
-            ? `${prefixClean}-${shortUid}`.slice(0, 36)
-            : buildSupervisorCode(cleanName, user.uid);
-
-      try {
-        const codeSnap = await getDocs(
-          query(
-            collection(db, 'supervisorPublic'),
-            where('status', '==', 'active'),
-            where('code', '==', finalCode),
-            limit(1),
-          ),
-        );
-        if (!codeSnap.empty) {
-          finalCode = `${finalCode.slice(0, 30)}-${Math.random().toString(36).slice(2, 5).toUpperCase() || shortUid.slice(0, 3)}`;
+      const run = (async (): Promise<boolean> => {
+        let pubInviteSnap;
+        let privInviteSnap;
+        let partnerSnap;
+        let supSnap;
+        try {
+          [pubInviteSnap, privInviteSnap, partnerSnap, supSnap] = await Promise.all([
+            getDoc(doc(db, 'supervisorInvitePublic', cleanToken)),
+            getDoc(doc(db, 'supervisorInvites', cleanToken)).catch(() => null),
+            getDoc(doc(db, 'salesPartners', user.uid)),
+            getDoc(doc(db, 'recruitmentSupervisors', user.uid)),
+          ]);
+        } catch (err) {
+          handleFirestoreError(err, OperationType.GET, `supervisorInvitePublic/${cleanToken}`);
         }
-      } catch {
-        // Optional uniqueness pre-check must never block invite activation
-      }
 
-      const userEmail = (user.email ?? '').trim().toLowerCase();
-      const nextUsedCount = (invitePrivate.usedCount ?? 0) + 1;
-      const nextUseEntry: SupervisorInviteUse = {
-        uid: user.uid,
-        email: userEmail,
-        displayName: cleanName,
-        usedAtIso: new Date().toISOString(),
-      };
-      const nextUses = [...(invitePrivate.uses ?? []), nextUseEntry].slice(-100);
+        // Idempotent recovery: if this supervisor already activated with this same invite,
+        // ensure local state is synced and return true without re-consuming the invite.
+        if (supSnap.exists()) {
+          const existingSupData = supSnap.data() as Omit<RecruitmentSupervisor, 'uid'>;
+          if (existingSupData.inviteId === cleanToken) {
+            markRedeemedSupervisorInviteInSession(user.uid, cleanToken);
+            if (auth.currentUser?.uid === user.uid) {
+              setSupervisorAccount({ uid: supSnap.id, ...existingSupData });
+              setSupervisorConfirmedOnServer(true);
+              setSupervisorLoading(false);
+            }
+            return true;
+          }
+        }
 
-      const batch = writeBatch(db);
-      batch.set(doc(db, 'recruitmentSupervisors', user.uid), {
-        uid: user.uid,
-        displayName: cleanName,
-        email: userEmail,
-        code: finalCode,
-        role: 'supervisor',
-        inviteId: cleanToken,
-        status: 'active',
-        linkActive: true,
-        linkVisits: 0,
-        recruitsCount: 0,
-        deliveredOrdersCount: 0,
-        balanceDue: 0,
-        balancePending: 0,
-        balancePaid: 0,
-        reversedTotal: 0,
-        assignedBy: invitePrivate.createdBy ?? PRIMARY_ADMIN_EMAIL,
-        notes: invitePrivate.notes ?? null,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      batch.set(doc(db, 'supervisorPublic', user.uid), {
-        uid: user.uid,
-        displayName: cleanName,
-        code: finalCode,
-        status: 'active',
-        linkActive: true,
-        linkVisits: 0,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      batch.update(doc(db, 'supervisorInvites', cleanToken), {
-        usedCount: nextUsedCount,
-        lastUsedByUid: user.uid,
-        lastUsedByEmail: userEmail || null,
-        lastUsedByName: cleanName,
-        lastUsedAt: serverTimestamp(),
-        uses: nextUses,
-        updatedAt: serverTimestamp(),
-      });
-      batch.update(doc(db, 'supervisorInvitePublic', cleanToken), {
-        usedCount: nextUsedCount,
-        updatedAt: serverTimestamp(),
-      });
+        const invitePublic = pubInviteSnap.exists()
+          ? ({
+              id: pubInviteSnap.id,
+              ...(pubInviteSnap.data() as Omit<SupervisorInvitePublic, 'id'>),
+            } satisfies SupervisorInvitePublic)
+          : null;
+        const invitePrivate =
+          privInviteSnap && privInviteSnap.exists()
+            ? ({
+                id: privInviteSnap.id,
+                ...(privInviteSnap.data() as Omit<SupervisorInvite, 'id'>),
+              } satisfies SupervisorInvite)
+            : null;
 
+        if (partnerSnap.exists()) {
+          void logSupervisorInvitePartnerConflict(cleanToken);
+          toast(
+            'هذا الحساب مسجّل مسبقاً كشريكة مبيعات — لا يتم تحويله تلقائياً، يتطلب مراجعة إدارية.',
+            'warn',
+          );
+          return false;
+        }
+
+        if (invitePublic && invitePublic.emailRestricted && !invitePrivate) {
+          toast('هذه الدعوة مخصصة لبريد إلكتروني محدد ولا تطابق حسابك الحالي.', 'warn');
+          return false;
+        }
+
+        const eligibility = evaluateSupervisorInviteEligibility({
+          invitePublic,
+          invitePrivate,
+          userEmail: user.email,
+          hasExistingPartnerAccount: partnerSnap.exists(),
+          hasExistingSupervisorAccount: supSnap.exists(),
+          isAdmin: isPrimaryAdminUser(user),
+        });
+
+        if (!eligibility.valid) {
+          const reasonMap: Record<string, string> = {
+            not_found: 'رابط الدعوة غير موجود.',
+            revoked: 'تم إلغاء رابط الدعوة من الإدارة.',
+            expired: 'انتهت صلاحية رابط الدعوة.',
+            exhausted: 'استُنفد الحد الأقصى لاستخدام هذا الرابط.',
+            email_mismatch: 'هذه الدعوة مخصصة لبريد إلكتروني مختلف.',
+            existing_partner: 'هذا الحساب مسجّل مسبقاً كشريكة مبيعات — يتطلب مراجعة إدارية.',
+            already_supervisor: 'هذا الحساب مفعّل مسبقاً كمشرف استقطاب.',
+            admin_account: 'حساب الإدارة الرئيسي لا يسجّل كمشرف عبر رابط دعوة.',
+          };
+          toast(reasonMap[eligibility.reason] || 'تعذّر قبول الدعوة.', 'warn');
+          return false;
+        }
+
+        if (!invitePublic || !invitePrivate) {
+          toast('تعذّر قراءة بيانات الدعوة.', 'warn');
+          return false;
+        }
+
+        const prefixClean = invitePrivate.codePrefix
+          ? invitePrivate.codePrefix.toUpperCase().replace(/[^A-Z0-9_-]/g, '')
+          : '';
+        const prefClean = input.preferredCode
+          ? input.preferredCode.toUpperCase().replace(/[^A-Z0-9_-]/g, '')
+          : '';
+        const shortUid = user.uid.replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase() || 'SUP';
+        let finalCode =
+          prefClean.length >= 3 && /[A-Z0-9]/.test(prefClean)
+            ? prefClean.slice(0, 36)
+            : prefixClean.length >= 2 && /[A-Z0-9]/.test(prefixClean)
+              ? `${prefixClean}-${shortUid}`.slice(0, 36)
+              : buildSupervisorCode(cleanName, user.uid);
+
+        try {
+          const codeSnap = await getDocs(
+            query(
+              collection(db, 'supervisorPublic'),
+              where('status', '==', 'active'),
+              where('code', '==', finalCode),
+              limit(1),
+            ),
+          );
+          if (!codeSnap.empty) {
+            finalCode = `${finalCode.slice(0, 30)}-${Math.random().toString(36).slice(2, 5).toUpperCase() || shortUid.slice(0, 3)}`;
+          }
+        } catch {
+          // Optional uniqueness pre-check must never block invite activation
+        }
+
+        const userEmail = (user.email ?? '').trim().toLowerCase();
+        const nextUsedCount = (invitePrivate.usedCount ?? 0) + 1;
+        const nextUseEntry: SupervisorInviteUse = {
+          uid: user.uid,
+          email: userEmail,
+          displayName: cleanName,
+          usedAtIso: new Date().toISOString(),
+        };
+        const nextUses = [...(invitePrivate.uses ?? []), nextUseEntry].slice(-100);
+
+        const supervisorPayload = {
+          uid: user.uid,
+          displayName: cleanName,
+          email: userEmail,
+          code: finalCode,
+          role: 'supervisor' as const,
+          inviteId: cleanToken,
+          status: 'active' as const,
+          linkActive: true,
+          linkVisits: 0,
+          recruitsCount: 0,
+          deliveredOrdersCount: 0,
+          balanceDue: 0,
+          balancePending: 0,
+          balancePaid: 0,
+          reversedTotal: 0,
+          assignedBy: invitePrivate.createdBy ?? PRIMARY_ADMIN_EMAIL,
+          notes: invitePrivate.notes ?? undefined,
+        };
+
+        const batch = writeBatch(db);
+        batch.set(doc(db, 'recruitmentSupervisors', user.uid), {
+          ...supervisorPayload,
+          notes: invitePrivate.notes ?? null,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        batch.set(doc(db, 'supervisorPublic', user.uid), {
+          uid: user.uid,
+          displayName: cleanName,
+          code: finalCode,
+          status: 'active',
+          linkActive: true,
+          linkVisits: 0,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        batch.update(doc(db, 'supervisorInvites', cleanToken), {
+          usedCount: nextUsedCount,
+          lastUsedByUid: user.uid,
+          lastUsedByEmail: userEmail || null,
+          lastUsedByName: cleanName,
+          lastUsedAt: serverTimestamp(),
+          uses: nextUses,
+          updatedAt: serverTimestamp(),
+        });
+        batch.update(doc(db, 'supervisorInvitePublic', cleanToken), {
+          usedCount: nextUsedCount,
+          updatedAt: serverTimestamp(),
+        });
+
+        try {
+          await batch.commit();
+          markRedeemedSupervisorInviteInSession(user.uid, cleanToken);
+          if (auth.currentUser?.uid === user.uid) {
+            setSupervisorAccount({
+              ...supervisorPayload,
+              createdAt: new Date(),
+              updatedAt: new Date(),
+            });
+            setSupervisorConfirmedOnServer(true);
+            setSupervisorLoading(false);
+          }
+          toast('تم تفعيل حساب مشرف الاستقطاب بنجاح! أهلاً بك في مركز الاستقطاب.');
+          return true;
+        } catch (err) {
+          handleFirestoreError(err, OperationType.WRITE, `supervisorInvites/${cleanToken}`);
+        }
+      })();
+
+      acceptingSupervisorInviteRef.current.set(attemptKey, run);
       try {
-        await batch.commit();
-        toast('تم تفعيل حساب مشرف الاستقطاب بنجاح! أهلاً بك في مركز الاستقطاب.');
-        return true;
-      } catch (err) {
-        handleFirestoreError(err, OperationType.WRITE, `supervisorInvites/${cleanToken}`);
+        return await run;
+      } finally {
+        acceptingSupervisorInviteRef.current.delete(attemptKey);
       }
     },
     [logSupervisorInvitePartnerConflict, toast],

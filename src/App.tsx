@@ -1,6 +1,11 @@
 import { useEffect } from 'react';
-import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { AppProvider } from './context/AppContext';
+import { HashRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { AppProvider, useApp } from './context/AppContext';
+import {
+  clearPendingSupervisorInviteIntent,
+  getValidPendingSupervisorInviteIntent,
+  resolveSafePostInviteRedirect,
+} from './utils/supervisorInviteFlow';
 import { FirebaseErrorBoundary } from './components/FirebaseErrorBoundary';
 import { ToastStack } from './components/ui/Primitives';
 import { StorePage } from './pages/StorePage';
@@ -56,12 +61,40 @@ function ScrollToTop() {
   return null;
 }
 
+function SupervisorInviteRedirectRecovery() {
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const { authReady, firebaseUser, partnerLoading, supervisorLoading, supervisorAccount } = useApp();
+
+  useEffect(() => {
+    if (!authReady || partnerLoading || supervisorLoading || !firebaseUser) return;
+    const intent = getValidPendingSupervisorInviteIntent();
+    if (!intent || !intent.redirectPending) return;
+
+    if (supervisorAccount) {
+      clearPendingSupervisorInviteIntent();
+      if (!pathname.startsWith('/supervisor')) {
+        navigate(resolveSafePostInviteRedirect('/supervisor'), { replace: true });
+      }
+      return;
+    }
+
+    const expectedInvitePath = `/supervisor-invite/${encodeURIComponent(intent.token)}`;
+    if (pathname !== expectedInvitePath && pathname !== `/supervisor-invite/${intent.token}`) {
+      navigate(expectedInvitePath, { replace: true });
+    }
+  }, [authReady, partnerLoading, supervisorLoading, firebaseUser, supervisorAccount, pathname, navigate]);
+
+  return null;
+}
+
 export default function App() {
   return (
     <FirebaseErrorBoundary>
       <HashRouter>
         <AppProvider>
           <ScrollToTop />
+          <SupervisorInviteRedirectRecovery />
           <Routes>
             <Route path="/" element={<Navigate to="/store" replace />} />
             <Route path="/store" element={<StorePage />} />
